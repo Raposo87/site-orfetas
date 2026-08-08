@@ -1317,7 +1317,17 @@
         });
 
         if (!res.ok) {
-          throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+          const errorPayload = await res.json().catch(() => null);
+          const apiMessage =
+            errorPayload?.error ||
+            errorPayload?.message ||
+            errorPayload?.details ||
+            "";
+          throw new Error(
+            apiMessage
+              ? `HTTP ${res.status}: ${apiMessage}`
+              : `HTTP ${res.status}: ${res.statusText || "Erro na API"}`,
+          );
         }
 
         const data = await res.json();
