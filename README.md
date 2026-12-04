@@ -158,7 +158,7 @@ Gestão de utilizadores admin e login.
 
 ### `admin-financeiro.html`
 
-Consulta, sem operações financeiras, o saldo disponível e pendente da conta principal Stripe através da API. O acesso é limitado a proprietários e administradores autorizados individualmente.
+Consulta, sem operações financeiras, o saldo disponível e pendente e os movimentos de saldo da conta principal Stripe através da API. O acesso é limitado a proprietários e administradores autorizados individualmente. O extrato não inclui pagamentos sem movimento de saldo nem movimentos internos das contas conectadas.
 
 ### `partner/onboarding-refresh.html`
 

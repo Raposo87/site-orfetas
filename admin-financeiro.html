@@ -27,6 +27,11 @@
       .amounts { font-size: 25px; font-weight: bold; overflow-wrap: anywhere; }
       .amounts p { margin: 6px 0; }
       .small { font-size: 14px; }
+      .transactions { margin-top: 20px; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; text-align: left; }
+      th, td { padding: 10px 12px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+      th { font-size: 13px; color: #667085; }
       [hidden] { display: none !important; }
     </style>
   </head>
@@ -64,6 +69,18 @@
         </div>
         <p class="muted small" id="updated"></p>
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
+        <section class="card transactions" aria-labelledby="transactions-title">
+          <h2 id="transactions-title">Movimentos do saldo Stripe</h2>
+          <p class="muted small">Inclui movimentos como pagamentos, reembolsos, transferências e depósitos da conta principal. Não inclui pagamentos sem movimento de saldo nem movimentos internos das contas de parceiros.</p>
+          <p id="transactions-status" class="muted small" role="status" aria-live="polite">Carregue os movimentos para consultar o extrato.</p>
+          <div class="table-wrap">
+            <table id="transactions-table" hidden>
+              <thead><tr><th>Data</th><th>Tipo Stripe</th><th>Estado</th><th>Valor bruto</th><th>Taxa</th><th>Impacto líquido</th><th>Referência</th></tr></thead>
+              <tbody id="transactions-body"></tbody>
+            </table>
+          </div>
+          <button class="button secondary" type="button" id="load-transactions">Carregar movimentos</button>
+        </section>
       </section>
     </main>
     <script>
@@ -75,6 +92,20 @@
       const loginLink = document.getElementById("login-link");
       const balanceSection = document.getElementById("balance");
       const refreshButton = document.getElementById("refresh");
+      const transactionsButton = document.getElementById("load-transactions");
+      const transactionsBody = document.getElementById("transactions-body");
+      const transactionsTable = document.getElementById("transactions-table");
+      const transactionsStatus = document.getElementById("transactions-status");
+      let nextCursor = null;
+
+      function resetTransactions() {
+        nextCursor = null;
+        transactionsBody.replaceChildren();
+        transactionsTable.hidden = true;
+        transactionsStatus.textContent = "Carregue os movimentos para consultar o extrato.";
+        transactionsButton.textContent = "Carregar movimentos";
+        transactionsButton.hidden = false;
+      }
 
       function showStatus(message, error = false, login = false) {
         status.className = error ? "notice error" : "notice";
@@ -111,6 +142,7 @@
 
       async function loadBalance() {
         balanceSection.hidden = true;
+        resetTransactions();
         const token = localStorage.getItem(TOKEN_STORAGE_KEY);
         if (!token) {
           showStatus("Faça login para consultar o financeiro.", true, true);
@@ -154,7 +186,82 @@
         }
       }
 
+      async function loadTransactions() {
+        const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+        if (!token) {
+          balanceSection.hidden = true;
+          showStatus("Faça login para consultar o financeiro.", true, true);
+          return;
+        }
+        transactionsButton.disabled = true;
+        refreshButton.disabled = true;
+        transactionsStatus.textContent = "A consultar os movimentos...";
+        try {
+          const url = new URL(API_URL.replace(/\/balance$/, "/transactions"));
+          if (nextCursor) url.searchParams.set("starting_after", nextCursor);
+          const response = await fetch(url, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          });
+          if (response.status === 401 || response.status === 403) {
+            balanceSection.hidden = true;
+            showStatus(response.status === 401
+              ? "Sessão inválida ou expirada. Faça login novamente."
+              : "Não tem permissão para consultar o financeiro. Contacte o proprietário.", true, response.status === 401);
+            return;
+          }
+          if (!response.ok) throw new Error("Falha ao consultar os movimentos.");
+          const result = await response.json();
+          if (result.success !== true || !Array.isArray(result.data) ||
+              typeof result.has_more !== "boolean" ||
+              typeof result.fetched_at !== "string" || !Number.isFinite(Date.parse(result.fetched_at)) ||
+              (result.has_more && result.data.length === 0)) {
+            throw new Error("Resposta de movimentos inválida.");
+          }
+          const rows = result.data.map((item) => {
+            if (typeof item.id !== "string" || !/^txn_[a-zA-Z0-9_]{1,120}$/.test(item.id) ||
+                !Number.isSafeInteger(item.created) || item.created < 0 ||
+                !Number.isFinite(new Date(item.created * 1000).getTime()) ||
+                typeof item.type !== "string" || typeof item.status !== "string" ||
+                (item.source !== null && typeof item.source !== "string")) {
+              throw new Error("Resposta de movimentos inválida.");
+            }
+            const amounts = formatAmounts([item.amount, item.fee, item.net].map((amount) => ({ amount, currency: item.currency })));
+            return [
+              new Date(item.created * 1000).toLocaleString("pt-PT"),
+              item.type,
+              item.status === "available" ? "Disponível" : item.status === "pending" ? "Pendente" : item.status,
+              ...amounts,
+              item.source || item.id,
+            ];
+          });
+          rows.forEach((values) => {
+            const row = document.createElement("tr");
+            values.forEach((value) => {
+              const cell = document.createElement("td");
+              cell.textContent = value;
+              row.appendChild(cell);
+            });
+            transactionsBody.appendChild(row);
+          });
+          transactionsTable.hidden = transactionsBody.children.length === 0;
+          nextCursor = result.has_more ? result.data[result.data.length - 1].id : null;
+          transactionsButton.hidden = !result.has_more;
+          transactionsButton.textContent = "Carregar mais";
+          transactionsStatus.textContent = transactionsTable.hidden
+            ? "Nenhum movimento encontrado."
+            : `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")}${result.has_more ? " · Existem mais movimentos." : " · Fim dos movimentos."}`;
+        } catch (error) {
+          console.error("Erro ao consultar movimentos financeiros:", error);
+          transactionsStatus.textContent = "Não foi possível carregar os movimentos. Tente novamente.";
+        } finally {
+          transactionsButton.disabled = false;
+          refreshButton.disabled = false;
+        }
+      }
+
       refreshButton.addEventListener("click", loadBalance);
+      transactionsButton.addEventListener("click", loadTransactions);
       loadBalance();
     </script>
   </body>

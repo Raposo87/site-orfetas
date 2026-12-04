@@ -26,15 +26,24 @@ function setup(token, response) {
   const context = vm.createContext({
     document: {
       getElementById: element,
-      createElement: () => ({ textContent: "" }),
+      createElement: () => ({
+        textContent: "",
+        children: [],
+        appendChild(child) { this.children.push(child); },
+      }),
     },
     localStorage: { getItem: () => token },
-    fetch: async () => response(),
+    fetch: async (...args) => response(...args),
     console: { error() {} },
     Intl,
+    URL,
   });
   vm.runInContext(script, context);
-  return { element, load: () => vm.runInContext("loadBalance()", context) };
+  return {
+    element,
+    load: () => vm.runInContext("loadBalance()", context),
+    loadTransactions: () => vm.runInContext("loadTransactions()", context),
+  };
 }
 
 test("requires a session without calling the backend", async () => {
@@ -85,4 +94,46 @@ test("reports invalid data and service failure instead of showing a balance", as
   await page.load();
   assert.equal(page.element("balance").hidden, true);
   assert.match(page.element("status-text").textContent, /não foi possível/i);
+});
+
+test("paginates balance movements and hides them if access is revoked", async () => {
+  let pageNumber = 0;
+  const urls = [];
+  const page = setup("test-token", (url) => {
+    urls.push(String(url));
+    if (pageNumber === 2) return { status: 403, ok: false };
+    const first = pageNumber++ === 0;
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: [{
+          id: first ? "txn_first" : "txn_second",
+          created: 1710000000,
+          type: first ? "charge" : "refund",
+          status: "available",
+          amount: first ? 1250 : -1250,
+          fee: 50,
+          net: first ? 1200 : -1300,
+          currency: "eur",
+          source: null,
+        }],
+        has_more: first,
+        fetched_at: "2026-12-04T22:00:00Z",
+      }),
+    };
+  });
+  await page.loadTransactions();
+  assert.equal(page.element("transactions-body").children.length, 1);
+  assert.equal(page.element("transactions-table").hidden, false);
+  assert.equal(page.element("load-transactions").hidden, false);
+  assert.match(page.element("transactions-body").children[0].children[3].textContent, /12,50/);
+  await page.loadTransactions();
+  assert.match(urls[1], /starting_after=txn_first/);
+  assert.equal(page.element("transactions-body").children.length, 2);
+  assert.equal(page.element("load-transactions").hidden, true);
+  await page.loadTransactions();
+  assert.equal(page.element("balance").hidden, true);
+  assert.match(page.element("status-text").textContent, /permissão/);
 });
