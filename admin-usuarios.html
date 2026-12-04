@@ -346,6 +346,9 @@
             <p class="muted" id="users-note">
               Gestão de acessos administrativos.
             </p>
+            <p class="muted">
+            Proprietários têm acesso financeiro. Administradores precisam de autorização individual.
+            </p>
 
             <form id="create-user-form">
               <h3>Criar novo usuário</h3>
@@ -385,6 +388,7 @@
                   <th>Usuário</th>
                   <th>Perfil</th>
                   <th>Status</th>
+                  <th>Financeiro</th>
                   <th>Último login</th>
                   <th>Ações</th>
                 </tr>
@@ -566,10 +570,12 @@
               </td>
               <td>${user.role}</td>
               <td><span class="pill ${user.is_active ? "active" : "inactive"}">${user.is_active ? "Ativo" : "Inativo"}</span></td>
+              <td>${user.role === "owner" ? "Proprietário" : user.can_view_finance ? "Autorizado" : "Sem acesso"}</td>
               <td>${formatDate(user.last_login_at)}</td>
               <td>
                 <div class="table-actions">
                   ${canDeactivate ? `<button class="danger" data-user-id="${user.id}">Desativar</button>` : ""}
+                  ${user.role === "admin" && user.is_active ? `<button class="secondary" data-finance-user-id="${user.id}" data-finance-allowed="${!user.can_view_finance}">${user.can_view_finance ? "Retirar acesso financeiro" : "Autorizar financeiro"}</button>` : ""}
                 </div>
               </td>
             `;
@@ -586,6 +592,31 @@
                 button.disabled = true;
                 await apiFetch(`/users/${userId}/deactivate`, {
                   method: "PATCH",
+                });
+
+                document.querySelectorAll("[data-finance-user-id]").forEach((button) => {
+                  button.addEventListener("click", async () => {
+                    const userId = button.getAttribute("data-finance-user-id");
+                    const allowed = button.getAttribute("data-finance-allowed") === "true";
+                    const confirmed = window.confirm(
+                      allowed ? "Autorizar acesso financeiro a este administrador?" : "Retirar acesso financeiro deste administrador?"
+                    );
+                    if (!confirmed) return;
+
+                    try {
+                      button.disabled = true;
+                      await apiFetch(`/users/${userId}/finance-access`, {
+                        method: "PATCH",
+                        body: JSON.stringify({ allowed }),
+                      });
+                      showStatus("Acesso financeiro atualizado.", "success");
+                      await loadUsers();
+                    } catch (err) {
+                      showStatus(err.message, "error");
+                    } finally {
+                      button.disabled = false;
+                    }
+                  });
                 });
                 showStatus("Alteração concluída com sucesso.", "success");
                 await loadUsers();
