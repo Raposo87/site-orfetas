@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Financeiro - VoucherHub</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4f6fb; color: #1f2937; font: 16px Arial, sans-serif; }
+      main { max-width: 1000px; margin: auto; padding: 32px 20px; }
+      header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+      h1 { margin: 0 0 8px; font-size: 30px; }
+      h2 { font-size: 18px; margin: 0 0 12px; }
+      p { line-height: 1.5; }
+      .muted { color: #667085; }
+      .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+      a, button { font: inherit; }
+      .button { display: inline-block; border: 0; border-radius: 10px; padding: 11px 15px; background: #1d4ed8; color: white; font-weight: bold; text-decoration: none; cursor: pointer; }
+      .button.secondary { background: #e2e8f0; color: #0f172a; }
+      .button:disabled { opacity: .6; cursor: wait; }
+      .notice, .card { background: white; border: 1px solid #d7deea; border-radius: 14px; padding: 20px; }
+      .notice { margin: 24px 0; }
+      .notice.error { background: #fef3f2; border-color: #fecdca; color: #b42318; }
+      .notice p { margin: 0; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+      .amounts { font-size: 25px; font-weight: bold; overflow-wrap: anywhere; }
+      .amounts p { margin: 6px 0; }
+      .small { font-size: 14px; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Financeiro</h1>
+          <p class="muted">Consulta do saldo da conta principal Stripe.</p>
+        </div>
+        <nav class="actions" aria-label="Navegação administrativa">
+          <a class="button secondary" href="admin-painel.html">Painel admin</a>
+          <a class="button secondary" href="admin-usuarios.html">Gestão de acessos</a>
+          <button class="button" type="button" id="refresh">Atualizar saldo</button>
+        </nav>
+      </header>
+
+      <div id="status" class="notice" role="status" aria-live="polite">
+        <p id="status-text">A consultar a Stripe...</p>
+        <a id="login-link" href="admin-usuarios.html" hidden>Ir para o login</a>
+      </div>
+
+      <section id="balance" hidden aria-label="Saldo Stripe">
+        <div class="grid">
+          <article class="card">
+            <h2>Saldo disponível</h2>
+            <div class="amounts" id="available"></div>
+            <p class="muted small">Fundos disponíveis na conta Stripe.</p>
+          </article>
+          <article class="card">
+            <h2>Saldo pendente</h2>
+            <div class="amounts" id="pending"></div>
+            <p class="muted small">Fundos ainda não disponíveis.</p>
+          </article>
+        </div>
+        <p class="muted small" id="updated"></p>
+        <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
+      </section>
+    </main>
+    <script>
+      const API_URL = "https://voucherhub-backend-production.up.railway.app/api/finance/balance";
+      const TOKEN_STORAGE_KEY = "voucherhub_admin_token";
+      const ZERO_DECIMAL = new Set(["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "vnd", "vuv", "xaf", "xof", "xpf"]);
+      const status = document.getElementById("status");
+      const statusText = document.getElementById("status-text");
+      const loginLink = document.getElementById("login-link");
+      const balanceSection = document.getElementById("balance");
+      const refreshButton = document.getElementById("refresh");
+
+      function showStatus(message, error = false, login = false) {
+        status.className = error ? "notice error" : "notice";
+        statusText.textContent = message;
+        loginLink.hidden = !login;
+      }
+
+      function formatAmounts(items) {
+        if (!Array.isArray(items)) throw new Error("Resposta de saldo inválida.");
+        return items.map(({ amount, currency }) => {
+          if (!Number.isSafeInteger(amount) || typeof currency !== "string" || !/^[a-z]{3}$/.test(currency)) {
+            throw new Error("Resposta de saldo inválida.");
+          }
+          const decimals = ZERO_DECIMAL.has(currency) ? 0 : 2;
+          return new Intl.NumberFormat("pt-PT", {
+            style: "currency",
+            currency: currency.toUpperCase(),
+            minimumFractionDigits: decimals,
+            maximumFractionDigits: decimals,
+          }).format(amount / (10 ** decimals));
+        });
+      }
+
+      function renderAmounts(id, amounts) {
+        const container = document.getElementById(id);
+        container.replaceChildren();
+        if (amounts.length === 0) amounts = ["Nenhum saldo informado"];
+        amounts.forEach((value) => {
+          const item = document.createElement("p");
+          item.textContent = value;
+          container.appendChild(item);
+        });
+      }
+
+      async function loadBalance() {
+        balanceSection.hidden = true;
+        const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+        if (!token) {
+          showStatus("Faça login para consultar o financeiro.", true, true);
+          return;
+        }
+
+        refreshButton.disabled = true;
+        showStatus("A consultar a Stripe...");
+        try {
+          const response = await fetch(API_URL, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          });
+          if (response.status === 401) {
+            showStatus("Sessão inválida ou expirada. Faça login novamente.", true, true);
+            return;
+          }
+          if (response.status === 403) {
+            showStatus("Não tem permissão para consultar o financeiro. Contacte o proprietário.", true);
+            return;
+          }
+          if (!response.ok) throw new Error("Não foi possível consultar a Stripe. Tente novamente mais tarde.");
+          const result = await response.json();
+          if (result.success !== true || typeof result.data?.livemode !== "boolean" ||
+              typeof result.fetched_at !== "string" || !Number.isFinite(Date.parse(result.fetched_at))) {
+            throw new Error("Resposta de saldo inválida.");
+          }
+          const available = formatAmounts(result.data.available);
+          const pending = formatAmounts(result.data.pending);
+          renderAmounts("available", available);
+          renderAmounts("pending", pending);
+          document.getElementById("updated").textContent =
+            `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")} · ${result.data.livemode ? "Produção" : "Modo de teste"}`;
+          showStatus(result.data.livemode ? "Dados da conta Stripe em produção." : "Atenção: dados de teste, não representam valores reais.");
+          balanceSection.hidden = false;
+        } catch (error) {
+          console.error("Erro ao consultar saldo financeiro:", error);
+          showStatus(error.message === "Resposta de saldo inválida." ? error.message : "Não foi possível consultar a Stripe. Tente novamente mais tarde.", true);
+        } finally {
+          refreshButton.disabled = false;
+        }
+      }
+
+      refreshButton.addEventListener("click", loadBalance);
+      loadBalance();
+    </script>
+  </body>
+</html>

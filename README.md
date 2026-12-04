@@ -58,6 +58,7 @@ site-orfetas/
 ├── admin-painel.html
 ├── admin-afiliados.html
 ├── admin-usuarios.html
+├── admin-financeiro.html
 ├── partner/
 │   └── onboarding-refresh.html
 ├── script.js
@@ -154,6 +155,10 @@ Gestão de afiliados, com criação de links de referência e envio de email.
 ### `admin-usuarios.html`
 
 Gestão de utilizadores admin e login.
+
+### `admin-financeiro.html`
+
+Consulta, sem operações financeiras, o saldo disponível e pendente da conta principal Stripe através da API. O acesso é limitado a proprietários e administradores autorizados individualmente.
 
 ### `partner/onboarding-refresh.html`
 
