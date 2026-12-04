@@ -69,6 +69,18 @@
         </div>
         <p class="muted small" id="updated"></p>
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
+        <section class="card transactions" aria-labelledby="charges-title">
+          <h2 id="charges-title">Pagamentos Stripe</h2>
+          <p class="muted small">Cobranças da conta principal, incluindo pagamentos pendentes ou falhados. O valor solicitado pode ser diferente do valor capturado. Os reembolsos são apresentados por pagamento, não como reembolsos individuais.</p>
+          <p id="charges-status" class="muted small" role="status" aria-live="polite">Carregue os pagamentos para consultar as cobranças.</p>
+          <div class="table-wrap">
+            <table id="charges-table" hidden>
+              <thead><tr><th>Data</th><th>Estado</th><th>Solicitado</th><th>Capturado</th><th>Reembolsado</th><th>Disputa</th><th>Referência</th></tr></thead>
+              <tbody id="charges-body"></tbody>
+            </table>
+          </div>
+          <button class="button secondary" type="button" id="load-charges">Carregar pagamentos</button>
+        </section>
         <section class="card transactions" aria-labelledby="transactions-title">
           <h2 id="transactions-title">Movimentos do saldo Stripe</h2>
           <p class="muted small">Inclui movimentos como pagamentos, reembolsos, transferências e depósitos da conta principal. Não inclui pagamentos sem movimento de saldo nem movimentos internos das contas de parceiros.</p>
@@ -92,19 +104,40 @@
       const loginLink = document.getElementById("login-link");
       const balanceSection = document.getElementById("balance");
       const refreshButton = document.getElementById("refresh");
-      const transactionsButton = document.getElementById("load-transactions");
-      const transactionsBody = document.getElementById("transactions-body");
-      const transactionsTable = document.getElementById("transactions-table");
-      const transactionsStatus = document.getElementById("transactions-status");
-      let nextCursor = null;
+      const lists = {
+        transactions: {
+          button: document.getElementById("load-transactions"),
+          body: document.getElementById("transactions-body"),
+          table: document.getElementById("transactions-table"),
+          status: document.getElementById("transactions-status"),
+          initial: "Carregue os movimentos para consultar o extrato.",
+          buttonText: "Carregar movimentos",
+          idPattern: /^txn_[a-zA-Z0-9_]{1,120}$/,
+          label: "movimentos",
+          cursor: null,
+        },
+        charges: {
+          button: document.getElementById("load-charges"),
+          body: document.getElementById("charges-body"),
+          table: document.getElementById("charges-table"),
+          status: document.getElementById("charges-status"),
+          initial: "Carregue os pagamentos para consultar as cobranças.",
+          buttonText: "Carregar pagamentos",
+          idPattern: /^ch_[a-zA-Z0-9_]{1,120}$/,
+          label: "pagamentos",
+          cursor: null,
+        },
+      };
 
-      function resetTransactions() {
-        nextCursor = null;
-        transactionsBody.replaceChildren();
-        transactionsTable.hidden = true;
-        transactionsStatus.textContent = "Carregue os movimentos para consultar o extrato.";
-        transactionsButton.textContent = "Carregar movimentos";
-        transactionsButton.hidden = false;
+      function resetLists() {
+        Object.values(lists).forEach((list) => {
+          list.cursor = null;
+          list.body.replaceChildren();
+          list.table.hidden = true;
+          list.status.textContent = list.initial;
+          list.button.textContent = list.buttonText;
+          list.button.hidden = false;
+        });
       }
 
       function showStatus(message, error = false, login = false) {
@@ -142,7 +175,7 @@
 
       async function loadBalance() {
         balanceSection.hidden = true;
-        resetTransactions();
+        resetLists();
         const token = localStorage.getItem(TOKEN_STORAGE_KEY);
         if (!token) {
           showStatus("Faça login para consultar o financeiro.", true, true);
@@ -186,19 +219,48 @@
         }
       }
 
-      async function loadTransactions() {
+      function formatRow(name, item) {
+        const list = lists[name];
+        if (typeof item.id !== "string" || !list.idPattern.test(item.id) ||
+            !Number.isSafeInteger(item.created) || item.created < 0 ||
+            !Number.isFinite(new Date(item.created * 1000).getTime()) ||
+            typeof item.status !== "string") {
+          throw new Error("Resposta inválida.");
+        }
+        const date = new Date(item.created * 1000).toLocaleString("pt-PT");
+        if (name === "charges") {
+          if (typeof item.captured !== "boolean" || typeof item.disputed !== "boolean") {
+            throw new Error("Resposta inválida.");
+          }
+          const amounts = formatAmounts([item.amount, item.amount_captured, item.amount_refunded].map((amount) => ({ amount, currency: item.currency })));
+          const state = item.status === "succeeded"
+            ? (item.captured ? "Concluído" : "Autorizado, não capturado")
+            : item.status === "pending" ? "Pendente" : item.status === "failed" ? "Falhou" : item.status;
+          return [date, state, ...amounts, item.disputed ? "Sim" : "Não", item.id];
+        }
+        if (typeof item.type !== "string" || (item.source !== null && typeof item.source !== "string")) {
+          throw new Error("Resposta inválida.");
+        }
+        const amounts = formatAmounts([item.amount, item.fee, item.net].map((amount) => ({ amount, currency: item.currency })));
+        return [date, item.type,
+          item.status === "available" ? "Disponível" : item.status === "pending" ? "Pendente" : item.status,
+          ...amounts, item.source || item.id];
+      }
+
+      async function loadList(name) {
+        const list = lists[name];
         const token = localStorage.getItem(TOKEN_STORAGE_KEY);
         if (!token) {
           balanceSection.hidden = true;
           showStatus("Faça login para consultar o financeiro.", true, true);
           return;
         }
-        transactionsButton.disabled = true;
+        Object.values(lists).forEach((entry) => { entry.button.disabled = true; });
         refreshButton.disabled = true;
-        transactionsStatus.textContent = "A consultar os movimentos...";
+        list.status.textContent = `A consultar os ${list.label}...`;
         try {
-          const url = new URL(API_URL.replace(/\/balance$/, "/transactions"));
-          if (nextCursor) url.searchParams.set("starting_after", nextCursor);
+          const url = new URL(API_URL.replace(/\/balance$/, `/${name}`));
+          if (list.cursor) url.searchParams.set("starting_after", list.cursor);
           const response = await fetch(url, {
             headers: { Authorization: `Bearer ${token}` },
             cache: "no-store",
@@ -210,31 +272,15 @@
               : "Não tem permissão para consultar o financeiro. Contacte o proprietário.", true, response.status === 401);
             return;
           }
-          if (!response.ok) throw new Error("Falha ao consultar os movimentos.");
+          if (!response.ok) throw new Error("Falha ao consultar a Stripe.");
           const result = await response.json();
           if (result.success !== true || !Array.isArray(result.data) ||
               typeof result.has_more !== "boolean" ||
               typeof result.fetched_at !== "string" || !Number.isFinite(Date.parse(result.fetched_at)) ||
               (result.has_more && result.data.length === 0)) {
-            throw new Error("Resposta de movimentos inválida.");
+            throw new Error("Resposta inválida.");
           }
-          const rows = result.data.map((item) => {
-            if (typeof item.id !== "string" || !/^txn_[a-zA-Z0-9_]{1,120}$/.test(item.id) ||
-                !Number.isSafeInteger(item.created) || item.created < 0 ||
-                !Number.isFinite(new Date(item.created * 1000).getTime()) ||
-                typeof item.type !== "string" || typeof item.status !== "string" ||
-                (item.source !== null && typeof item.source !== "string")) {
-              throw new Error("Resposta de movimentos inválida.");
-            }
-            const amounts = formatAmounts([item.amount, item.fee, item.net].map((amount) => ({ amount, currency: item.currency })));
-            return [
-              new Date(item.created * 1000).toLocaleString("pt-PT"),
-              item.type,
-              item.status === "available" ? "Disponível" : item.status === "pending" ? "Pendente" : item.status,
-              ...amounts,
-              item.source || item.id,
-            ];
-          });
+          const rows = result.data.map((item) => formatRow(name, item));
           rows.forEach((values) => {
             const row = document.createElement("tr");
             values.forEach((value) => {
@@ -242,26 +288,27 @@
               cell.textContent = value;
               row.appendChild(cell);
             });
-            transactionsBody.appendChild(row);
+            list.body.appendChild(row);
           });
-          transactionsTable.hidden = transactionsBody.children.length === 0;
-          nextCursor = result.has_more ? result.data[result.data.length - 1].id : null;
-          transactionsButton.hidden = !result.has_more;
-          transactionsButton.textContent = "Carregar mais";
-          transactionsStatus.textContent = transactionsTable.hidden
-            ? "Nenhum movimento encontrado."
-            : `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")}${result.has_more ? " · Existem mais movimentos." : " · Fim dos movimentos."}`;
+          list.table.hidden = list.body.children.length === 0;
+          list.cursor = result.has_more ? result.data[result.data.length - 1].id : null;
+          list.button.hidden = !result.has_more;
+          list.button.textContent = "Carregar mais";
+          list.status.textContent = list.table.hidden
+            ? `Nenhum resultado para ${list.label}.`
+            : `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")}${result.has_more ? " · Existem mais resultados." : " · Fim da lista."}`;
         } catch (error) {
-          console.error("Erro ao consultar movimentos financeiros:", error);
-          transactionsStatus.textContent = "Não foi possível carregar os movimentos. Tente novamente.";
+          console.error(`Erro ao consultar ${list.label}:`, error);
+          list.status.textContent = `Não foi possível carregar os ${list.label}. Tente novamente.`;
         } finally {
-          transactionsButton.disabled = false;
+          Object.values(lists).forEach((entry) => { entry.button.disabled = false; });
           refreshButton.disabled = false;
         }
       }
 
       refreshButton.addEventListener("click", loadBalance);
-      transactionsButton.addEventListener("click", loadTransactions);
+      lists.transactions.button.addEventListener("click", () => loadList("transactions"));
+      lists.charges.button.addEventListener("click", () => loadList("charges"));
       loadBalance();
     </script>
   </body>

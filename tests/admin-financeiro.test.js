@@ -42,7 +42,8 @@ function setup(token, response) {
   return {
     element,
     load: () => vm.runInContext("loadBalance()", context),
-    loadTransactions: () => vm.runInContext("loadTransactions()", context),
+    loadTransactions: () => vm.runInContext('loadList("transactions")', context),
+    loadCharges: () => vm.runInContext('loadList("charges")', context),
   };
 }
 
@@ -124,6 +125,7 @@ test("paginates balance movements and hides them if access is revoked", async ()
       }),
     };
   });
+
   await page.loadTransactions();
   assert.equal(page.element("transactions-body").children.length, 1);
   assert.equal(page.element("transactions-table").hidden, false);
@@ -136,4 +138,38 @@ test("paginates balance movements and hides them if access is revoked", async ()
   await page.loadTransactions();
   assert.equal(page.element("balance").hidden, true);
   assert.match(page.element("status-text").textContent, /permissão/);
+});
+
+test("shows requested, captured and refunded values and paginates charges", async () => {
+  const urls = [];
+  const page = setup("test-token", (url) => {
+    urls.push(String(url));
+    const first = urls.length === 1;
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: [{
+          id: first ? "ch_first" : "ch_second", created: 1710000000,
+          status: first ? "succeeded" : "failed", amount: 1250,
+          amount_captured: first ? 1000 : 0, amount_refunded: first ? 200 : 0,
+          currency: "eur", captured: first, disputed: first,
+        }],
+        has_more: first,
+        fetched_at: "2026-12-04T22:00:00Z",
+      }),
+    };
+  });
+  await page.loadCharges();
+  const row = page.element("charges-body").children[0].children;
+  assert.equal(row[1].textContent, "Concluído");
+  assert.match(row[2].textContent, /12,50/);
+  assert.match(row[3].textContent, /10,00/);
+  assert.match(row[4].textContent, /2,00/);
+  assert.equal(row[5].textContent, "Sim");
+  await page.loadCharges();
+  assert.match(urls[1], /starting_after=ch_first/);
+  assert.equal(page.element("charges-body").children[1].children[1].textContent, "Falhou");
+  assert.equal(page.element("load-charges").hidden, true);
 });
