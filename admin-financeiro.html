@@ -75,7 +75,7 @@
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
         <section class="card transactions" aria-labelledby="period-title">
           <h2 id="period-title">Período das listas</h2>
-          <p class="muted small">Filtra a data de criação de cada pagamento, reembolso ou movimento, no fuso horário deste dispositivo. O último dia é incluído. O saldo atual não é filtrado.</p>
+          <p class="muted small">Filtra a data de criação de cada pagamento, reembolso, disputa ou movimento, no fuso horário deste dispositivo. O último dia é incluído. O saldo atual não é filtrado.</p>
           <form id="period-form" class="filters">
             <label for="period-start">De <input type="date" id="period-start" min="1970-01-01" max="9999-12-31" /></label>
             <label for="period-end">Até <input type="date" id="period-end" min="1970-01-01" max="9999-12-31" /></label>
@@ -108,6 +108,18 @@
             </table>
           </div>
           <button class="button secondary" type="button" id="load-refunds">Carregar reembolsos</button>
+        </section>
+        <section class="card transactions" aria-labelledby="disputes-title">
+          <h2 id="disputes-title">Disputas de pagamentos</h2>
+          <p class="muted small">Disputas e avisos da conta principal Stripe, com o estado e prazo indicado pela Stripe. Esta área é apenas de consulta; nem todos os avisos se tornam disputas formais.</p>
+          <p id="disputes-status" class="muted small" role="status" aria-live="polite">Carregue as disputas para consultar os detalhes.</p>
+          <div class="table-wrap">
+            <table id="disputes-table" hidden>
+              <thead><tr><th>Data</th><th>Estado</th><th>Valor contestado</th><th>Motivo Stripe</th><th>Prazo indicado</th><th>Pagamento</th><th>Disputa</th></tr></thead>
+              <tbody id="disputes-body"></tbody>
+            </table>
+          </div>
+          <button class="button secondary" type="button" id="load-disputes">Carregar disputas</button>
         </section>
         <section class="card transactions" aria-labelledby="transactions-title">
           <h2 id="transactions-title">Movimentos do saldo Stripe</h2>
@@ -170,6 +182,17 @@
           buttonText: "Carregar reembolsos",
           idPattern: /^[a-zA-Z0-9_]{1,128}$/,
           label: "reembolsos",
+          cursor: null,
+        },
+        disputes: {
+          button: document.getElementById("load-disputes"),
+          body: document.getElementById("disputes-body"),
+          table: document.getElementById("disputes-table"),
+          status: document.getElementById("disputes-status"),
+          initial: "Carregue as disputas para consultar os detalhes.",
+          buttonText: "Carregar disputas",
+          idPattern: /^[a-zA-Z0-9_]{1,128}$/,
+          label: "disputas",
           cursor: null,
         },
       };
@@ -308,6 +331,29 @@
           throw new Error("Resposta inválida.");
         }
         const date = new Date(item.created * 1000).toLocaleString("pt-PT");
+        if (name === "disputes") {
+          if (typeof item.charge !== "string" || typeof item.reason !== "string" ||
+              (item.due_by !== null && (!Number.isSafeInteger(item.due_by) || item.due_by < 0 ||
+                !Number.isFinite(new Date(item.due_by * 1000).getTime())))) {
+            throw new Error("Resposta inválida.");
+          }
+          const states = new Map([
+            ["warning_needs_response", "Aviso: resposta necessária"],
+            ["warning_under_review", "Aviso em análise"],
+            ["warning_closed", "Aviso encerrado"],
+            ["needs_response", "Resposta necessária"],
+            ["under_review", "Em análise"],
+            ["appeal_needs_response", "Recurso: resposta necessária"],
+            ["appeal_under_review", "Recurso em análise"],
+            ["won", "Ganha"],
+            ["lost", "Perdida"],
+            ["prevented", "Disputa formal evitada"],
+          ]);
+          const amount = formatAmounts([{ amount: item.amount, currency: item.currency }])[0];
+          const due = item.due_by === null ? "Não informado" : item.due_by === 0
+            ? "Resposta não permitida" : new Date(item.due_by * 1000).toLocaleString("pt-PT");
+          return [date, states.get(item.status) || item.status, amount, item.reason, due, item.charge, item.id];
+        }
         if (name === "refunds") {
           if ((item.charge !== null && typeof item.charge !== "string") ||
               (item.reason !== null && typeof item.reason !== "string")) {
@@ -419,6 +465,7 @@
       lists.transactions.button.addEventListener("click", () => loadList("transactions"));
       lists.charges.button.addEventListener("click", () => loadList("charges"));
       lists.refunds.button.addEventListener("click", () => loadList("refunds"));
+      lists.disputes.button.addEventListener("click", () => loadList("disputes"));
       loadBalance();
     </script>
   </body>

@@ -46,6 +46,7 @@ function setup(token, response) {
     loadTransactions: () => vm.runInContext('loadList("transactions")', context),
     loadCharges: () => vm.runInContext('loadList("charges")', context),
     loadRefunds: () => vm.runInContext('loadList("refunds")', context),
+    loadDisputes: () => vm.runInContext('loadList("disputes")', context),
     applyPeriod: () => vm.runInContext("applyPeriod({ preventDefault() {} })", context),
   };
 }
@@ -256,6 +257,7 @@ test("applies inclusive local dates to all lists and preserves them across pages
   await page.loadTransactions();
   await page.loadCharges();
   await page.loadRefunds();
+  await page.loadDisputes();
   const start = Date.parse("2026-03-29T00:00:00Z") / 1000;
   const end = Date.parse("2026-03-29T23:00:00Z") / 1000;
   for (const url of urls) {
@@ -275,4 +277,52 @@ test("applies inclusive local dates to all lists and preserves them across pages
   assert.equal(page.element("transactions-body").children.length, 0);
   await page.loadCharges();
   assert.equal(urls.at(-1).searchParams.has("created_lt"), false);
+});
+
+test("shows dispute states and optional deadline and paginates", async () => {
+  const urls = [];
+  const page = setup("test-token", (url) => {
+    urls.push(String(url));
+    const first = urls.length === 1;
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: [{
+          id: first ? "du_first" : "du_second", created: 1710000000,
+          status: first ? "warning_needs_response" : "lost",
+          amount: 1250, currency: "eur", reason: "fraudulent", charge: "ch_first",
+          due_by: first ? 1711000000 : null,
+        }, ...(!first ? [{
+          id: "du_third", created: 1710000000, status: "lost",
+          amount: 1250, currency: "eur", reason: "fraudulent", charge: "ch_first", due_by: 0,
+        }] : [])],
+        has_more: first,
+        fetched_at: "2026-12-04T22:00:00Z",
+      }),
+    };
+  });
+  await page.loadDisputes();
+  const first = page.element("disputes-body").children[0].children;
+  assert.equal(first[1].textContent, "Aviso: resposta necessária");
+  assert.match(first[2].textContent, /12,50/);
+  assert.equal(first[3].textContent, "fraudulent");
+  assert.notEqual(first[4].textContent, "Não informado");
+  assert.equal(first[5].textContent, "ch_first");
+  await page.loadDisputes();
+  assert.match(urls[1], /starting_after=du_first/);
+  const second = page.element("disputes-body").children[1].children;
+  assert.equal(second[1].textContent, "Perdida");
+  assert.equal(second[4].textContent, "Não informado");
+  assert.equal(page.element("disputes-body").children[2].children[4].textContent, "Resposta não permitida");
+  assert.equal(page.element("load-disputes").hidden, true);
+});
+
+test("hides dispute data when access is revoked", async () => {
+  const page = setup("test-token", () => ({ status: 403, ok: false }));
+  await page.loadDisputes();
+  assert.equal(page.element("balance").hidden, true);
+  assert.equal(page.element("disputes-body").children.length, 0);
+  assert.match(page.element("status-text").textContent, /permissão/);
 });
