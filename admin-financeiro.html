@@ -290,85 +290,85 @@
       }
 
       function renderComparisonPeriod(period) {
-          if (!period || !Number.isSafeInteger(period.from) || !Number.isSafeInteger(period.to) ||
-              period.from < 0 || period.to <= period.from || !Number.isFinite(new Date(period.to * 1000).getTime())) {
-            throw new Error("Resposta de comparação inválida.");
-          }
-          const describeMetric = (metric) => {
-            if (!metric || !Number.isSafeInteger(metric.count) || metric.count < 0 ||
-                !metric.amounts || typeof metric.amounts !== "object" || Array.isArray(metric.amounts)) {
-              throw new Error("Resposta de comparação inválida.");
-            }
-            const entries = Object.entries(metric.amounts).map(([currency, amount]) => ({ amount, currency }));
-            const amounts = formatAmounts(entries);
-            return `${metric.count} · ${amounts.length ? amounts.join(" · ") : "sem valores"}`;
-          };
-          if (!period.disputes || !Number.isSafeInteger(period.disputes.count) || period.disputes.count < 0) {
-            throw new Error("Resposta de comparação inválida.");
-          }
-          return [
-            `${new Date(period.from * 1000).toLocaleString("pt-PT")} até ${new Date(period.to * 1000).toLocaleString("pt-PT")} (limite final exclusivo)`,
-            `Cobranças capturadas: ${describeMetric(period.captured)}`,
-            `Reembolsos concluídos: ${describeMetric(period.refunds)}`,
-            `Avisos e disputas criados: ${period.disputes.count}`,
-          ];
+        if (!period || !Number.isSafeInteger(period.from) || !Number.isSafeInteger(period.to) ||
+            period.from < 0 || period.to <= period.from || !Number.isFinite(new Date(period.to * 1000).getTime())) {
+          throw new Error("Resposta de comparação inválida.");
         }
+        const describeMetric = (metric) => {
+          if (!metric || !Number.isSafeInteger(metric.count) || metric.count < 0 ||
+              !metric.amounts || typeof metric.amounts !== "object" || Array.isArray(metric.amounts)) {
+            throw new Error("Resposta de comparação inválida.");
+          }
+          const entries = Object.entries(metric.amounts).map(([currency, amount]) => ({ amount, currency }));
+          const amounts = formatAmounts(entries);
+          return `${metric.count} · ${amounts.length ? amounts.join(" · ") : "sem valores"}`;
+        };
+        if (!period.disputes || !Number.isSafeInteger(period.disputes.count) || period.disputes.count < 0) {
+          throw new Error("Resposta de comparação inválida.");
+        }
+        return [
+          `${new Date(period.from * 1000).toLocaleString("pt-PT")} até ${new Date(period.to * 1000).toLocaleString("pt-PT")} (limite final exclusivo)`,
+          `Cobranças capturadas: ${describeMetric(period.captured)}`,
+          `Reembolsos concluídos: ${describeMetric(period.refunds)}`,
+          `Avisos e disputas criados: ${period.disputes.count}`,
+        ];
+      }
 
       async function loadComparison() {
-          const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-          if (!token) {
+        const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+        if (!token) {
+          balanceSection.hidden = true;
+          showStatus("Faça login para consultar o financeiro.", true, true);
+          return;
+        }
+        comparisonResults.hidden = true;
+        comparisonStatus.textContent = "A consultar a Stripe...";
+        comparisonButton.disabled = true;
+        refreshButton.disabled = true;
+        periodControls.forEach((control) => { control.disabled = true; });
+        Object.values(lists).forEach((list) => { list.button.disabled = true; });
+        try {
+          const response = await fetch(API_URL.replace(/\/balance$/, "/comparison"), {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          });
+          if (response.status === 401 || response.status === 403) {
             balanceSection.hidden = true;
-            showStatus("Faça login para consultar o financeiro.", true, true);
+            showStatus(response.status === 401
+              ? "Sessão inválida ou expirada. Faça login novamente."
+              : "Não tem permissão para consultar o financeiro. Contacte o proprietário.", true, response.status === 401);
             return;
           }
-          comparisonResults.hidden = true;
-          comparisonStatus.textContent = "A consultar a Stripe...";
-          comparisonButton.disabled = true;
-          refreshButton.disabled = true;
-          periodControls.forEach((control) => { control.disabled = true; });
-          Object.values(lists).forEach((list) => { list.button.disabled = true; });
-          try {
-            const response = await fetch(API_URL.replace(/\/balance$/, "/comparison"), {
-              headers: { Authorization: `Bearer ${token}` },
-              cache: "no-store",
-            });
-            if (response.status === 401 || response.status === 403) {
-              balanceSection.hidden = true;
-              showStatus(response.status === 401
-                ? "Sessão inválida ou expirada. Faça login novamente."
-                : "Não tem permissão para consultar o financeiro. Contacte o proprietário.", true, response.status === 401);
-              return;
-            }
-            if (!response.ok) throw new Error("Falha ao consultar comparação.");
-            const result = await response.json();
-            if (result.success !== true || typeof result.fetched_at !== "string" ||
-                !Number.isFinite(Date.parse(result.fetched_at)) ||
-                result.data?.previous?.to !== result.data?.current?.from) {
-              throw new Error("Resposta de comparação inválida.");
-            }
-            const current = renderComparisonPeriod(result.data.current);
-            const previous = renderComparisonPeriod(result.data.previous);
-            for (const [id, lines] of [["comparison-current", current], ["comparison-previous", previous]]) {
-              const container = document.getElementById(id);
-              container.replaceChildren();
-              lines.forEach((text) => {
-                const line = document.createElement("p");
-                line.textContent = text;
-                container.appendChild(line);
-              });
-            }
-            comparisonStatus.textContent = `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")}. O filtro de período das listas não se aplica a esta comparação.`;
-            comparisonResults.hidden = false;
-          } catch (error) {
-            console.error("Erro ao consultar comparação financeira:", error);
-            comparisonStatus.textContent = "Não foi possível calcular a comparação completa. Tente novamente ou verifique o limite de dados no backend.";
-          } finally {
-            comparisonButton.disabled = false;
-            refreshButton.disabled = false;
-            periodControls.forEach((control) => { control.disabled = false; });
-            Object.values(lists).forEach((list) => { list.button.disabled = false; });
+          if (!response.ok) throw new Error("Falha ao consultar comparação.");
+          const result = await response.json();
+          if (result.success !== true || typeof result.fetched_at !== "string" ||
+              !Number.isFinite(Date.parse(result.fetched_at)) ||
+              result.data?.previous?.to !== result.data?.current?.from) {
+            throw new Error("Resposta de comparação inválida.");
           }
+          const current = renderComparisonPeriod(result.data.current);
+          const previous = renderComparisonPeriod(result.data.previous);
+          for (const [id, lines] of [["comparison-current", current], ["comparison-previous", previous]]) {
+            const container = document.getElementById(id);
+            container.replaceChildren();
+            lines.forEach((text) => {
+              const line = document.createElement("p");
+              line.textContent = text;
+              container.appendChild(line);
+            });
+          }
+          comparisonStatus.textContent = `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")}. O filtro de período das listas não se aplica a esta comparação.`;
+          comparisonResults.hidden = false;
+        } catch (error) {
+          console.error("Erro ao consultar comparação financeira:", error);
+          comparisonStatus.textContent = "Não foi possível calcular a comparação completa. Tente novamente ou verifique o limite de dados no backend.";
+        } finally {
+          comparisonButton.disabled = false;
+          refreshButton.disabled = false;
+          periodControls.forEach((control) => { control.disabled = false; });
+          Object.values(lists).forEach((list) => { list.button.disabled = false; });
         }
+      }
 
       async function loadBalance() {
         balanceSection.hidden = true;
