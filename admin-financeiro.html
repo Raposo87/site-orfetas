@@ -71,7 +71,7 @@
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
         <section class="card transactions" aria-labelledby="charges-title">
           <h2 id="charges-title">Pagamentos Stripe</h2>
-          <p class="muted small">Cobranças da conta principal, incluindo pagamentos pendentes ou falhados. O valor solicitado pode ser diferente do valor capturado. Os reembolsos são apresentados por pagamento, não como reembolsos individuais.</p>
+          <p class="muted small">Cobranças da conta principal, incluindo pagamentos pendentes ou falhados. O valor solicitado pode ser diferente do valor capturado. O reembolsado é o total associado a cada pagamento.</p>
           <p id="charges-status" class="muted small" role="status" aria-live="polite">Carregue os pagamentos para consultar as cobranças.</p>
           <div class="table-wrap">
             <table id="charges-table" hidden>
@@ -80,6 +80,18 @@
             </table>
           </div>
           <button class="button secondary" type="button" id="load-charges">Carregar pagamentos</button>
+        </section>
+        <section class="card transactions" aria-labelledby="refunds-title">
+          <h2 id="refunds-title">Reembolsos individuais</h2>
+          <p class="muted small">Reembolsos da conta principal Stripe, incluindo pendentes e falhados. Podem também aparecer nos pagamentos e movimentos; não some estas listas sem reconciliação.</p>
+          <p id="refunds-status" class="muted small" role="status" aria-live="polite">Carregue os reembolsos para consultar os detalhes.</p>
+          <div class="table-wrap">
+            <table id="refunds-table" hidden>
+              <thead><tr><th>Data</th><th>Estado</th><th>Valor</th><th>Motivo</th><th>Pagamento</th><th>Reembolso</th></tr></thead>
+              <tbody id="refunds-body"></tbody>
+            </table>
+          </div>
+          <button class="button secondary" type="button" id="load-refunds">Carregar reembolsos</button>
         </section>
         <section class="card transactions" aria-labelledby="transactions-title">
           <h2 id="transactions-title">Movimentos do saldo Stripe</h2>
@@ -125,6 +137,17 @@
           buttonText: "Carregar pagamentos",
           idPattern: /^ch_[a-zA-Z0-9_]{1,120}$/,
           label: "pagamentos",
+          cursor: null,
+        },
+        refunds: {
+          button: document.getElementById("load-refunds"),
+          body: document.getElementById("refunds-body"),
+          table: document.getElementById("refunds-table"),
+          status: document.getElementById("refunds-status"),
+          initial: "Carregue os reembolsos para consultar os detalhes.",
+          buttonText: "Carregar reembolsos",
+          idPattern: /^[a-zA-Z0-9_]{1,128}$/,
+          label: "reembolsos",
           cursor: null,
         },
       };
@@ -224,10 +247,29 @@
         if (typeof item.id !== "string" || !list.idPattern.test(item.id) ||
             !Number.isSafeInteger(item.created) || item.created < 0 ||
             !Number.isFinite(new Date(item.created * 1000).getTime()) ||
-            typeof item.status !== "string") {
+            (typeof item.status !== "string" && !(name === "refunds" && item.status === null))) {
           throw new Error("Resposta inválida.");
         }
         const date = new Date(item.created * 1000).toLocaleString("pt-PT");
+        if (name === "refunds") {
+          if ((item.charge !== null && typeof item.charge !== "string") ||
+              (item.reason !== null && typeof item.reason !== "string")) {
+            throw new Error("Resposta inválida.");
+          }
+          const states = new Map([
+            ["succeeded", "Concluído"], ["pending", "Pendente"],
+            ["requires_action", "Requer atenção"], ["failed", "Falhou"], ["canceled", "Cancelado"],
+          ]);
+          const reasons = new Map([
+            ["duplicate", "Duplicado"], ["fraudulent", "Fraude"],
+            ["requested_by_customer", "Pedido pelo cliente"],
+            ["expired_uncaptured_charge", "Autorização não capturada expirou"],
+          ]);
+          const amount = formatAmounts([{ amount: item.amount, currency: item.currency }])[0];
+          return [date, item.status === null ? "Não informado" : (states.get(item.status) || item.status),
+            amount, item.reason === null ? "Não informado" : (reasons.get(item.reason) || item.reason),
+            item.charge === null ? "Não informado" : item.charge, item.id];
+        }
         if (name === "charges") {
           if (typeof item.captured !== "boolean" || typeof item.disputed !== "boolean") {
             throw new Error("Resposta inválida.");
@@ -309,6 +351,7 @@
       refreshButton.addEventListener("click", loadBalance);
       lists.transactions.button.addEventListener("click", () => loadList("transactions"));
       lists.charges.button.addEventListener("click", () => loadList("charges"));
+      lists.refunds.button.addEventListener("click", () => loadList("refunds"));
       loadBalance();
     </script>
   </body>

@@ -44,6 +44,7 @@ function setup(token, response) {
     load: () => vm.runInContext("loadBalance()", context),
     loadTransactions: () => vm.runInContext('loadList("transactions")', context),
     loadCharges: () => vm.runInContext('loadList("charges")', context),
+    loadRefunds: () => vm.runInContext('loadList("refunds")', context),
   };
 }
 
@@ -161,6 +162,7 @@ test("shows requested, captured and refunded values and paginates charges", asyn
       }),
     };
   });
+
   await page.loadCharges();
   const row = page.element("charges-body").children[0].children;
   assert.equal(row[1].textContent, "Concluído");
@@ -172,4 +174,48 @@ test("shows requested, captured and refunded values and paginates charges", asyn
   assert.match(urls[1], /starting_after=ch_first/);
   assert.equal(page.element("charges-body").children[1].children[1].textContent, "Falhou");
   assert.equal(page.element("load-charges").hidden, true);
+});
+
+test("shows individual refund states, optional fields and pagination", async () => {
+  const urls = [];
+  const page = setup("test-token", (url) => {
+    urls.push(String(url));
+    const first = urls.length === 1;
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: [{
+          id: first ? "re_first" : "re_second", created: 1710000000,
+          status: first ? "pending" : null, amount: 200, currency: "eur",
+          reason: first ? "requested_by_customer" : null,
+          charge: first ? "ch_first" : null,
+        }],
+        has_more: first,
+        fetched_at: "2026-12-04T22:00:00Z",
+      }),
+    };
+  });
+  await page.loadRefunds();
+  const row = page.element("refunds-body").children[0].children;
+  assert.equal(row[1].textContent, "Pendente");
+  assert.match(row[2].textContent, /2,00/);
+  assert.equal(row[3].textContent, "Pedido pelo cliente");
+  assert.equal(row[4].textContent, "ch_first");
+  await page.loadRefunds();
+  assert.match(urls[1], /starting_after=re_first/);
+  const secondRow = page.element("refunds-body").children[1].children;
+  assert.equal(secondRow[1].textContent, "Não informado");
+  assert.equal(secondRow[3].textContent, "Não informado");
+  assert.equal(secondRow[4].textContent, "Não informado");
+  assert.equal(page.element("load-refunds").hidden, true);
+});
+
+test("does not display refund data if access is denied", async () => {
+  const page = setup("test-token", () => ({ status: 403, ok: false }));
+  await page.loadRefunds();
+  assert.equal(page.element("balance").hidden, true);
+  assert.equal(page.element("refunds-body").children.length, 0);
+  assert.match(page.element("status-text").textContent, /permissão/);
 });
