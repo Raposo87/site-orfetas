@@ -73,6 +73,16 @@
         </div>
         <p class="muted small" id="updated"></p>
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
+        <section class="card transactions" aria-labelledby="comparison-title">
+          <h2 id="comparison-title">Comparação dos últimos 60 dias</h2>
+          <p class="muted small">Compara os últimos 30 períodos de 24 horas com os 30 anteriores. Considera o estado atual dos pagamentos, reembolsos e avisos/disputas criados em cada período, não a data de captura ou conclusão. Não é lucro nem representa todas as despesas e obrigações.</p>
+          <p id="comparison-status" class="muted small" role="status" aria-live="polite">Carregue a comparação para consultar os indicadores.</p>
+          <div class="grid" id="comparison-results" hidden>
+            <article><h3>Últimos 30 dias</h3><div id="comparison-current"></div></article>
+            <article><h3>30 dias anteriores</h3><div id="comparison-previous"></div></article>
+          </div>
+          <button class="button secondary" type="button" id="load-comparison">Carregar comparação</button>
+        </section>
         <section class="card transactions" aria-labelledby="period-title">
           <h2 id="period-title">Período das listas</h2>
           <p class="muted small">Filtra a data de criação de cada pagamento, reembolso, disputa ou movimento, no fuso horário deste dispositivo. O último dia é incluído. O saldo atual não é filtrado.</p>
@@ -144,6 +154,9 @@
       const loginLink = document.getElementById("login-link");
       const balanceSection = document.getElementById("balance");
       const refreshButton = document.getElementById("refresh");
+      const comparisonButton = document.getElementById("load-comparison");
+      const comparisonStatus = document.getElementById("comparison-status");
+      const comparisonResults = document.getElementById("comparison-results");
       const periodStart = document.getElementById("period-start");
       const periodEnd = document.getElementById("period-end");
       const periodActive = document.getElementById("period-active");
@@ -276,8 +289,91 @@
         });
       }
 
+      function renderComparisonPeriod(period) {
+          if (!period || !Number.isSafeInteger(period.from) || !Number.isSafeInteger(period.to) ||
+              period.from < 0 || period.to <= period.from || !Number.isFinite(new Date(period.to * 1000).getTime())) {
+            throw new Error("Resposta de comparação inválida.");
+          }
+          const describeMetric = (metric) => {
+            if (!metric || !Number.isSafeInteger(metric.count) || metric.count < 0 ||
+                !metric.amounts || typeof metric.amounts !== "object" || Array.isArray(metric.amounts)) {
+              throw new Error("Resposta de comparação inválida.");
+            }
+            const entries = Object.entries(metric.amounts).map(([currency, amount]) => ({ amount, currency }));
+            const amounts = formatAmounts(entries);
+            return `${metric.count} · ${amounts.length ? amounts.join(" · ") : "sem valores"}`;
+          };
+          if (!period.disputes || !Number.isSafeInteger(period.disputes.count) || period.disputes.count < 0) {
+            throw new Error("Resposta de comparação inválida.");
+          }
+          return [
+            `${new Date(period.from * 1000).toLocaleString("pt-PT")} até ${new Date(period.to * 1000).toLocaleString("pt-PT")} (limite final exclusivo)`,
+            `Cobranças capturadas: ${describeMetric(period.captured)}`,
+            `Reembolsos concluídos: ${describeMetric(period.refunds)}`,
+            `Avisos e disputas criados: ${period.disputes.count}`,
+          ];
+        }
+
+      async function loadComparison() {
+          const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+          if (!token) {
+            balanceSection.hidden = true;
+            showStatus("Faça login para consultar o financeiro.", true, true);
+            return;
+          }
+          comparisonResults.hidden = true;
+          comparisonStatus.textContent = "A consultar a Stripe...";
+          comparisonButton.disabled = true;
+          refreshButton.disabled = true;
+          periodControls.forEach((control) => { control.disabled = true; });
+          Object.values(lists).forEach((list) => { list.button.disabled = true; });
+          try {
+            const response = await fetch(API_URL.replace(/\/balance$/, "/comparison"), {
+              headers: { Authorization: `Bearer ${token}` },
+              cache: "no-store",
+            });
+            if (response.status === 401 || response.status === 403) {
+              balanceSection.hidden = true;
+              showStatus(response.status === 401
+                ? "Sessão inválida ou expirada. Faça login novamente."
+                : "Não tem permissão para consultar o financeiro. Contacte o proprietário.", true, response.status === 401);
+              return;
+            }
+            if (!response.ok) throw new Error("Falha ao consultar comparação.");
+            const result = await response.json();
+            if (result.success !== true || typeof result.fetched_at !== "string" ||
+                !Number.isFinite(Date.parse(result.fetched_at)) ||
+                result.data?.previous?.to !== result.data?.current?.from) {
+              throw new Error("Resposta de comparação inválida.");
+            }
+            const current = renderComparisonPeriod(result.data.current);
+            const previous = renderComparisonPeriod(result.data.previous);
+            for (const [id, lines] of [["comparison-current", current], ["comparison-previous", previous]]) {
+              const container = document.getElementById(id);
+              container.replaceChildren();
+              lines.forEach((text) => {
+                const line = document.createElement("p");
+                line.textContent = text;
+                container.appendChild(line);
+              });
+            }
+            comparisonStatus.textContent = `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")}. O filtro de período das listas não se aplica a esta comparação.`;
+            comparisonResults.hidden = false;
+          } catch (error) {
+            console.error("Erro ao consultar comparação financeira:", error);
+            comparisonStatus.textContent = "Não foi possível calcular a comparação completa. Tente novamente ou verifique o limite de dados no backend.";
+          } finally {
+            comparisonButton.disabled = false;
+            refreshButton.disabled = false;
+            periodControls.forEach((control) => { control.disabled = false; });
+            Object.values(lists).forEach((list) => { list.button.disabled = false; });
+          }
+        }
+
       async function loadBalance() {
         balanceSection.hidden = true;
+        comparisonResults.hidden = true;
+        comparisonStatus.textContent = "Carregue a comparação para consultar os indicadores.";
         resetLists();
         const token = localStorage.getItem(TOKEN_STORAGE_KEY);
         if (!token) {
@@ -403,6 +499,7 @@
         Object.values(lists).forEach((entry) => { entry.button.disabled = true; });
         periodControls.forEach((control) => { control.disabled = true; });
         refreshButton.disabled = true;
+        comparisonButton.disabled = true;
         list.status.textContent = `A consultar os ${list.label}...`;
         try {
           const url = new URL(API_URL.replace(/\/balance$/, `/${name}`));
@@ -452,10 +549,12 @@
           Object.values(lists).forEach((entry) => { entry.button.disabled = false; });
           periodControls.forEach((control) => { control.disabled = false; });
           refreshButton.disabled = false;
+          comparisonButton.disabled = false;
         }
       }
 
       refreshButton.addEventListener("click", loadBalance);
+      comparisonButton.addEventListener("click", loadComparison);
       document.getElementById("period-form").addEventListener("submit", applyPeriod);
       document.getElementById("clear-period").addEventListener("click", () => {
         periodStart.value = "";

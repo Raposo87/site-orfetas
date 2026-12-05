@@ -47,6 +47,7 @@ function setup(token, response) {
     loadCharges: () => vm.runInContext('loadList("charges")', context),
     loadRefunds: () => vm.runInContext('loadList("refunds")', context),
     loadDisputes: () => vm.runInContext('loadList("disputes")', context),
+    loadComparison: () => vm.runInContext("loadComparison()", context),
     applyPeriod: () => vm.runInContext("applyPeriod({ preventDefault() {} })", context),
   };
 }
@@ -324,5 +325,50 @@ test("hides dispute data when access is revoked", async () => {
   await page.loadDisputes();
   assert.equal(page.element("balance").hidden, true);
   assert.equal(page.element("disputes-body").children.length, 0);
+  assert.match(page.element("status-text").textContent, /permissão/);
+});
+
+test("shows comparative counts and currencies and hides old totals on failure", async () => {
+  let success = true;
+  const page = setup("test-token", () => ({
+    status: success ? 200 : 503,
+    ok: success,
+    json: async () => ({
+      success: true,
+      fetched_at: "2026-12-04T22:00:00Z",
+      data: {
+        current: {
+          from: 1710000000, to: 1712592000,
+          captured: { count: 2, amounts: { eur: 1250, jpy: 500 } },
+          refunds: { count: 1, amounts: { eur: 200 } },
+          disputes: { count: 3 },
+        },
+        previous: {
+          from: 1707408000, to: 1710000000,
+          captured: { count: 0, amounts: {} },
+          refunds: { count: 0, amounts: {} },
+          disputes: { count: 0 },
+        },
+      },
+    }),
+  }));
+  await page.loadComparison();
+  assert.equal(page.element("comparison-results").hidden, false);
+  const current = page.element("comparison-current").children;
+  assert.match(current[1].textContent, /2.*12,50.*500/);
+  assert.match(current[2].textContent, /1.*2,00/);
+  assert.match(current[3].textContent, /3/);
+  assert.match(page.element("comparison-previous").children[1].textContent, /0.*sem valores/);
+  success = false;
+  await page.loadComparison();
+  assert.equal(page.element("comparison-results").hidden, true);
+  assert.match(page.element("comparison-status").textContent, /não foi possível/i);
+});
+
+test("denies comparison when the session lacks financial access", async () => {
+  const page = setup("test-token", () => ({ status: 403, ok: false }));
+  await page.loadComparison();
+  assert.equal(page.element("balance").hidden, true);
+  assert.equal(page.element("comparison-results").hidden, true);
   assert.match(page.element("status-text").textContent, /permissão/);
 });
