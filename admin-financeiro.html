@@ -28,6 +28,10 @@
       .amounts p { margin: 6px 0; }
       .small { font-size: 14px; }
       .transactions { margin-top: 20px; }
+      .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+      .filters label { display: grid; gap: 6px; font-size: 14px; }
+      .filters input { padding: 10px; border: 1px solid #d7deea; border-radius: 8px; font: inherit; }
+      .filter-error { color: #b42318; }
       .table-wrap { overflow-x: auto; }
       table { width: 100%; border-collapse: collapse; text-align: left; }
       th, td { padding: 10px 12px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
@@ -69,6 +73,18 @@
         </div>
         <p class="muted small" id="updated"></p>
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
+        <section class="card transactions" aria-labelledby="period-title">
+          <h2 id="period-title">Período das listas</h2>
+          <p class="muted small">Filtra a data de criação de cada pagamento, reembolso ou movimento, no fuso horário deste dispositivo. O último dia é incluído. O saldo atual não é filtrado.</p>
+          <form id="period-form" class="filters">
+            <label for="period-start">De <input type="date" id="period-start" min="1970-01-01" max="9999-12-31" /></label>
+            <label for="period-end">Até <input type="date" id="period-end" min="1970-01-01" max="9999-12-31" /></label>
+            <button type="submit" class="button secondary" id="apply-period">Aplicar período</button>
+            <button type="button" class="button secondary" id="clear-period">Limpar período</button>
+          </form>
+          <p id="period-active" class="muted small" aria-live="polite">Período aplicado: todas as datas.</p>
+          <p id="period-error" class="small filter-error" role="alert"></p>
+        </section>
         <section class="card transactions" aria-labelledby="charges-title">
           <h2 id="charges-title">Pagamentos Stripe</h2>
           <p class="muted small">Cobranças da conta principal, incluindo pagamentos pendentes ou falhados. O valor solicitado pode ser diferente do valor capturado. O reembolsado é o total associado a cada pagamento.</p>
@@ -116,6 +132,12 @@
       const loginLink = document.getElementById("login-link");
       const balanceSection = document.getElementById("balance");
       const refreshButton = document.getElementById("refresh");
+      const periodStart = document.getElementById("period-start");
+      const periodEnd = document.getElementById("period-end");
+      const periodActive = document.getElementById("period-active");
+      const periodError = document.getElementById("period-error");
+      const periodControls = [periodStart, periodEnd, document.getElementById("apply-period"), document.getElementById("clear-period")];
+      let activePeriod = {};
       const lists = {
         transactions: {
           button: document.getElementById("load-transactions"),
@@ -161,6 +183,41 @@
           list.button.textContent = list.buttonText;
           list.button.hidden = false;
         });
+      }
+
+      function localBoundary(value, nextDay) {
+        const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+        if (!parts) throw new Error("Indique uma data válida.");
+        const [year, month, day] = parts.slice(1).map(Number);
+        const date = new Date(year, month - 1, day);
+        if (year < 1970 || date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+          throw new Error("Indique uma data válida a partir de 1970.");
+        }
+        if (nextDay) date.setDate(date.getDate() + 1);
+        const seconds = date.getTime() / 1000;
+        if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds > 253402300800) {
+          throw new Error("A data está fora do intervalo permitido.");
+        }
+        return seconds;
+      }
+
+      function applyPeriod(event) {
+        event.preventDefault();
+        const start = periodStart.value;
+        const end = periodEnd.value;
+        try {
+          if (start && end && start > end) throw new Error("A data inicial não pode ser posterior à data final.");
+          const createdGte = start ? localBoundary(start, false) : undefined;
+          const createdLt = end ? localBoundary(end, true) : undefined;
+          activePeriod = { createdGte, createdLt };
+          periodError.textContent = "";
+          periodActive.textContent = start || end
+            ? `Período aplicado: ${start || "sem data inicial"} até ${end || "sem data final"}. Carregue novamente as listas.`
+            : "Período aplicado: todas as datas. Carregue novamente as listas.";
+          resetLists();
+        } catch (error) {
+          periodError.textContent = error.message;
+        }
       }
 
       function showStatus(message, error = false, login = false) {
@@ -298,11 +355,14 @@
           return;
         }
         Object.values(lists).forEach((entry) => { entry.button.disabled = true; });
+        periodControls.forEach((control) => { control.disabled = true; });
         refreshButton.disabled = true;
         list.status.textContent = `A consultar os ${list.label}...`;
         try {
           const url = new URL(API_URL.replace(/\/balance$/, `/${name}`));
           if (list.cursor) url.searchParams.set("starting_after", list.cursor);
+          if (activePeriod.createdGte !== undefined) url.searchParams.set("created_gte", String(activePeriod.createdGte));
+          if (activePeriod.createdLt !== undefined) url.searchParams.set("created_lt", String(activePeriod.createdLt));
           const response = await fetch(url, {
             headers: { Authorization: `Bearer ${token}` },
             cache: "no-store",
@@ -344,11 +404,18 @@
           list.status.textContent = `Não foi possível carregar os ${list.label}. Tente novamente.`;
         } finally {
           Object.values(lists).forEach((entry) => { entry.button.disabled = false; });
+          periodControls.forEach((control) => { control.disabled = false; });
           refreshButton.disabled = false;
         }
       }
 
       refreshButton.addEventListener("click", loadBalance);
+      document.getElementById("period-form").addEventListener("submit", applyPeriod);
+      document.getElementById("clear-period").addEventListener("click", () => {
+        periodStart.value = "";
+        periodEnd.value = "";
+        applyPeriod({ preventDefault() {} });
+      });
       lists.transactions.button.addEventListener("click", () => loadList("transactions"));
       lists.charges.button.addEventListener("click", () => loadList("charges"));
       lists.refunds.button.addEventListener("click", () => loadList("refunds"));

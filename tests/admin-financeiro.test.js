@@ -14,6 +14,7 @@ function setup(token, response) {
       elements.set(id, {
         hidden: false,
         disabled: false,
+        value: "",
         textContent: "",
         children: [],
         addEventListener() {},
@@ -45,6 +46,7 @@ function setup(token, response) {
     loadTransactions: () => vm.runInContext('loadList("transactions")', context),
     loadCharges: () => vm.runInContext('loadList("charges")', context),
     loadRefunds: () => vm.runInContext('loadList("refunds")', context),
+    applyPeriod: () => vm.runInContext("applyPeriod({ preventDefault() {} })", context),
   };
 }
 
@@ -218,4 +220,59 @@ test("does not display refund data if access is denied", async () => {
   assert.equal(page.element("balance").hidden, true);
   assert.equal(page.element("refunds-body").children.length, 0);
   assert.match(page.element("status-text").textContent, /permissão/);
+});
+
+test("applies inclusive local dates to all lists and preserves them across pages", async (t) => {
+  const originalTimezone = process.env.TZ;
+  process.env.TZ = "Europe/Lisbon";
+  t.after(() => {
+    if (originalTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimezone;
+  });
+  const urls = [];
+  const page = setup("test-token", (url) => {
+    urls.push(new URL(String(url)));
+    const isTransaction = urls.at(-1).pathname.endsWith("/transactions");
+    const first = isTransaction && !urls.at(-1).searchParams.has("starting_after");
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: isTransaction ? [{
+          id: first ? "txn_first" : "txn_second", created: 1710000000,
+          type: "charge", status: "available", amount: 100, fee: 0,
+          net: 100, currency: "eur", source: null,
+        }] : [],
+        has_more: first,
+        fetched_at: "2026-12-04T22:00:00Z",
+      }),
+    };
+  });
+  page.element("period-start").value = "2026-03-29";
+  page.element("period-end").value = "2026-03-29";
+  page.applyPeriod();
+  await page.loadTransactions();
+  await page.loadTransactions();
+  await page.loadCharges();
+  await page.loadRefunds();
+  const start = Date.parse("2026-03-29T00:00:00Z") / 1000;
+  const end = Date.parse("2026-03-29T23:00:00Z") / 1000;
+  for (const url of urls) {
+    assert.equal(url.searchParams.get("created_gte"), String(start));
+    assert.equal(url.searchParams.get("created_lt"), String(end));
+  }
+  assert.equal(end - start, 23 * 60 * 60);
+  assert.equal(urls[1].searchParams.get("starting_after"), "txn_first");
+
+  page.element("period-start").value = "2026-03-30";
+  page.applyPeriod();
+  assert.match(page.element("period-error").textContent, /posterior/);
+  assert.equal(page.element("transactions-body").children.length, 2);
+
+  page.element("period-end").value = "";
+  page.applyPeriod();
+  assert.equal(page.element("transactions-body").children.length, 0);
+  await page.loadCharges();
+  assert.equal(urls.at(-1).searchParams.has("created_lt"), false);
 });

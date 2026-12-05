@@ -159,6 +159,7 @@ Gestão de utilizadores admin e login.
 ### `admin-financeiro.html`
 
 Consulta, sem operações financeiras, o saldo disponível e pendente, as cobranças, reembolsos individuais e movimentos de saldo da conta principal Stripe através da API. O acesso é limitado a proprietários e administradores autorizados individualmente. As cobranças e os reembolsos incluem estados pendentes ou falhados; o extrato não inclui pagamentos sem movimento de saldo nem movimentos internos das contas conectadas.
+O filtro por período aplica-se à data de criação de cada item, no fuso horário do dispositivo, e inclui o dia final. As listas devem ser carregadas novamente após alterar o período; o saldo atual não é filtrado.
 
 ### `partner/onboarding-refresh.html`
 
