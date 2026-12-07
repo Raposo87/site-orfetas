@@ -79,6 +79,11 @@
             <div class="amounts" id="pending"></div>
             <p class="muted small">Fundos ainda não disponíveis.</p>
           </article>
+          <article class="card">
+            <h2>Saldo total na Stripe</h2>
+            <div class="amounts" id="total-balance"></div>
+            <p class="muted small">Disponível + pendente, por moeda, apenas na conta principal Stripe. Não é lucro nem patrimônio líquido da empresa.</p>
+          </article>
         </div>
         <p class="muted small" id="updated"></p>
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
@@ -293,6 +298,24 @@
         });
       }
 
+      function sumAmountsByCurrency(...collections) {
+        const totals = new Map();
+        collections.forEach((items) => {
+          if (!Array.isArray(items)) throw new Error("Resposta de saldo inválida.");
+          items.forEach(({ amount, currency }) => {
+            if (!Number.isSafeInteger(amount) || typeof currency !== "string" || !/^[a-z]{3}$/.test(currency)) {
+              throw new Error("Resposta de saldo inválida.");
+            }
+            const total = (totals.get(currency) || 0) + amount;
+            if (!Number.isSafeInteger(total)) throw new Error("Resposta de saldo inválida.");
+            totals.set(currency, total);
+          });
+        });
+        return [...totals.entries()]
+          .sort(([currencyA], [currencyB]) => currencyA.localeCompare(currencyB))
+          .map(([currency, amount]) => ({ amount, currency }));
+      }
+
       function renderAmounts(id, amounts) {
         const container = document.getElementById(id);
         container.replaceChildren();
@@ -499,8 +522,10 @@
           }
           const available = formatAmounts(result.data.available);
           const pending = formatAmounts(result.data.pending);
+          const total = formatAmounts(sumAmountsByCurrency(result.data.available, result.data.pending));
           renderAmounts("available", available);
           renderAmounts("pending", pending);
+          renderAmounts("total-balance", total);
           document.getElementById("updated").textContent =
             `Consulta: ${new Date(result.fetched_at).toLocaleString("pt-PT")} · ${result.data.livemode ? "Produção" : "Modo de teste"}`;
           showStatus(result.data.livemode ? "Dados da conta Stripe em produção." : "Atenção: dados de teste, não representam valores reais.");
