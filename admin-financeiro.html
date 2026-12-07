@@ -28,6 +28,15 @@
       .amounts p { margin: 6px 0; }
       .small { font-size: 14px; }
       .transactions { margin-top: 20px; }
+      .comparison-metric-card { display: grid; gap: 14px; }
+      .comparison-chart-group { display: grid; gap: 10px; }
+      .comparison-chart-row { margin: 0; }
+      .comparison-bar-line { margin-top: 8px; }
+      .comparison-bar-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+      .comparison-bar-meta strong { text-align: right; overflow-wrap: anywhere; }
+      .comparison-bar-track { height: 10px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: #e9edf4; }
+      .comparison-bar-fill { height: 100%; border-radius: inherit; background: #2563eb; }
+      .comparison-bar-fill.previous { background: #94a3b8; }
       .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
       .filters label { display: grid; gap: 6px; font-size: 14px; }
       .filters input { padding: 10px; border: 1px solid #d7deea; border-radius: 8px; font: inherit; }
@@ -75,11 +84,11 @@
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
         <section class="card transactions" aria-labelledby="comparison-title">
           <h2 id="comparison-title">Comparação dos últimos 60 dias</h2>
-          <p class="muted small">Compara os últimos 30 períodos de 24 horas com os 30 anteriores. Considera o estado atual dos pagamentos, reembolsos e avisos/disputas criados em cada período, não a data de captura ou conclusão. Não é lucro nem representa todas as despesas e obrigações.</p>
+          <p class="muted small">Compara os últimos 30 períodos de 24 horas com os 30 anteriores. Considera pagamentos, reembolsos e disputas pelo estado atual dos objetos e pela data de criação, não pela data de captura ou conclusão. Não é lucro nem representa todas as despesas e obrigações.</p>
           <p id="comparison-status" class="muted small" role="status" aria-live="polite">Carregue a comparação para consultar os indicadores.</p>
           <div id="comparison-results" hidden>
             <h3>Resumo dos indicadores (sem classificação)</h3>
-            <p class="muted small">Os valores são apresentados sem cores de risco ou nota geral. Uma variação, por si só, não indica melhora ou piora da saúde financeira.</p>
+            <p class="muted small">Os valores são apresentados sem cores de risco ou nota geral. Azul identifica os últimos 30 dias e cinza os 30 anteriores; cada indicador tem escala própria e os valores não são convertidos entre moedas. Uma variação, por si só, não indica melhora ou piora da saúde financeira.</p>
             <div class="grid" id="comparison-metrics"></div>
             <h3>Detalhe por período</h3>
             <div class="grid">
@@ -307,7 +316,7 @@
           `${new Date(period.from * 1000).toLocaleString("pt-PT")} até ${new Date(period.to * 1000).toLocaleString("pt-PT")} (limite final exclusivo)`,
           `Cobranças capturadas: ${describeComparisonMetric(period.captured)}`,
           `Reembolsos concluídos: ${describeComparisonMetric(period.refunds)}`,
-          `Avisos e disputas criados: ${period.disputes.count}`,
+          `Disputas criadas: ${period.disputes.count}`,
         ];
       }
 
@@ -322,38 +331,81 @@
       }
 
       function renderComparisonSummary(current, previous) {
-        const metrics = [
-          {
-            title: "Cobranças capturadas",
-            current: describeComparisonMetric(current.captured),
-            previous: describeComparisonMetric(previous.captured),
-          },
-          {
-            title: "Reembolsos concluídos",
-            current: describeComparisonMetric(current.refunds),
-            previous: describeComparisonMetric(previous.refunds),
-          },
-          {
-            title: "Avisos e disputas criados",
-            current: `${current.disputes.count}`,
-            previous: `${previous.disputes.count}`,
-          },
-        ];
         const container = document.getElementById("comparison-metrics");
         container.replaceChildren();
-        metrics.forEach(({ title, current: currentValue, previous: previousValue }) => {
-          const card = document.createElement("article");
-          card.className = "card";
-          const heading = document.createElement("h4");
-          heading.textContent = title;
-          const currentLine = document.createElement("p");
-          currentLine.textContent = `Últimos 30 dias: ${currentValue}`;
-          const previousLine = document.createElement("p");
-          previousLine.className = "muted small";
-          previousLine.textContent = `30 dias anteriores: ${previousValue}`;
-          card.append(heading, currentLine, previousLine);
-          container.appendChild(card);
+        renderComparisonMetric(container, "Cobranças capturadas", current.captured, previous.captured, "Cobranças");
+        renderComparisonMetric(container, "Reembolsos concluídos", current.refunds, previous.refunds, "Reembolsos");
+        renderComparisonMetric(container, "Disputas criadas", current.disputes, previous.disputes, "Disputas", false);
+      }
+
+      function renderComparisonMetric(container, title, current, previous, countLabel, includeAmounts = true) {
+        if (!current || !previous || !Number.isSafeInteger(current.count) || current.count < 0 ||
+            !Number.isSafeInteger(previous.count) || previous.count < 0) {
+          throw new Error("Resposta de comparação inválida.");
+        }
+        const rows = [{
+          label: countLabel,
+          currentValue: current.count,
+          previousValue: previous.count,
+          format: (value) => new Intl.NumberFormat("pt-PT").format(value),
+        }];
+        if (includeAmounts) {
+          describeComparisonMetric(current);
+          describeComparisonMetric(previous);
+          const currencies = new Set([...Object.keys(current.amounts), ...Object.keys(previous.amounts)]);
+          [...currencies].sort().forEach((currency) => {
+            const currentValue = current.amounts[currency] ?? 0;
+            const previousValue = previous.amounts[currency] ?? 0;
+            const format = (amount) => formatAmounts([{ amount, currency }])[0];
+            format(currentValue);
+            format(previousValue);
+            rows.push({ label: currency.toUpperCase(), currentValue, previousValue, format });
+          });
+        }
+
+        const card = document.createElement("article");
+        card.className = "card comparison-metric-card";
+        const heading = document.createElement("h4");
+        heading.textContent = title;
+        const chartGroup = document.createElement("div");
+        chartGroup.className = "comparison-chart-group";
+        chartGroup.setAttribute("role", "group");
+        chartGroup.setAttribute("aria-label", title);
+        rows.forEach(({ label, currentValue, previousValue, format }) => {
+          const row = document.createElement("div");
+          row.className = "comparison-chart-row";
+          const rowHeading = document.createElement("p");
+          rowHeading.className = "muted small";
+          rowHeading.textContent = label;
+          row.appendChild(rowHeading);
+          const scale = Math.max(currentValue, previousValue, 1);
+          for (const [periodLabel, value, variant] of [
+            ["Últimos 30 dias", currentValue, "current"],
+            ["30 dias anteriores", previousValue, "previous"],
+          ]) {
+            const line = document.createElement("div");
+            line.className = "comparison-bar-line";
+            const meta = document.createElement("div");
+            meta.className = "comparison-bar-meta";
+            const period = document.createElement("span");
+            period.textContent = periodLabel;
+            const amount = document.createElement("strong");
+            amount.textContent = format(value);
+            meta.append(period, amount);
+            const track = document.createElement("div");
+            track.className = "comparison-bar-track";
+            const fill = document.createElement("div");
+            fill.className = `comparison-bar-fill ${variant}`;
+            fill.style.width = `${(value / scale) * 100}%`;
+            fill.setAttribute("aria-hidden", "true");
+            track.appendChild(fill);
+            line.append(meta, track);
+            row.appendChild(line);
+          }
+          chartGroup.appendChild(row);
         });
+        card.append(heading, chartGroup);
+        container.appendChild(card);
       }
 
       async function loadComparison() {
