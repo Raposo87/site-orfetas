@@ -7,27 +7,133 @@
     <title>Financeiro - VoucherHub</title>
     <style>
       * { box-sizing: border-box; }
-      body { margin: 0; background: #f4f6fb; color: #1f2937; font: 16px Arial, sans-serif; }
-      main { max-width: 1000px; margin: auto; padding: 32px 20px; }
-      header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
-      h1 { margin: 0 0 8px; font-size: 30px; }
+      :root {
+        --ink: #172554;
+        --muted: #64748b;
+        --border: #dbe5f2;
+        --primary: #2563eb;
+        --panel: #ffffff;
+      }
+      html { scroll-behavior: smooth; scroll-padding-top: 92px; }
+      body {
+        margin: 0;
+        background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 48%, #ecfeff 100%);
+        color: #1f2937;
+        font: 16px Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { max-width: 1160px; margin: auto; padding: 32px 20px 56px; }
+      header.finance-hero {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 24px;
+        flex-wrap: wrap;
+        padding: 28px;
+        border: 1px solid rgba(255, 255, 255, .22);
+        border-radius: 22px;
+        background: linear-gradient(125deg, #172554 0%, #1d4ed8 58%, #0e7490 100%);
+        color: white;
+        box-shadow: 0 18px 40px rgba(30, 64, 175, .2);
+      }
+      h1 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 36px); letter-spacing: -.03em; }
       h2 { font-size: 18px; margin: 0 0 12px; }
+      h3 { margin-top: 28px; }
       p { line-height: 1.5; }
-      .muted { color: #667085; }
+      .muted { color: var(--muted); }
+      .finance-hero .muted { color: #dbeafe; }
+      .hero-copy { display: flex; align-items: flex-start; gap: 16px; }
+      .hero-icon {
+        display: grid;
+        place-items: center;
+        flex: 0 0 52px;
+        width: 52px;
+        height: 52px;
+        border: 1px solid rgba(255, 255, 255, .25);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, .14);
+        color: #fff;
+        font-size: 25px;
+        font-weight: 800;
+      }
+      .hero-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin-bottom: 10px;
+        padding: 5px 10px;
+        border: 1px solid rgba(255, 255, 255, .28);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .12);
+        color: #eff6ff;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+      }
       .actions { display: flex; gap: 10px; flex-wrap: wrap; }
       a, button { font: inherit; }
-      .button { display: inline-block; border: 0; border-radius: 10px; padding: 11px 15px; background: #1d4ed8; color: white; font-weight: bold; text-decoration: none; cursor: pointer; }
-      .button.secondary { background: #e2e8f0; color: #0f172a; }
+      .button {
+        display: inline-block;
+        border: 0;
+        border-radius: 11px;
+        padding: 11px 15px;
+        background: linear-gradient(135deg, #2563eb, #0e7490);
+        color: white;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+      }
+      .button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(37, 99, 235, .2); }
+      .finance-hero .button.secondary { border: 1px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .12); color: #fff; }
+      .finance-hero .button.secondary:hover { background: rgba(255, 255, 255, .22); }
+      .button.secondary { background: #e7eefb; color: #17336c; }
       .button:disabled { opacity: .6; cursor: wait; }
-      .notice, .card { background: white; border: 1px solid #d7deea; border-radius: 14px; padding: 20px; }
-      .notice { margin: 24px 0; }
-      .notice.error { background: #fef3f2; border-color: #fecdca; color: #b42318; }
+      .button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #f59e0b; outline-offset: 3px; }
+      .notice, .card {
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        background: var(--panel);
+        box-shadow: 0 8px 24px rgba(23, 37, 84, .055);
+      }
+      .notice { margin: 24px 0; padding: 18px 20px; }
+      .notice:not(.error) { border-left: 5px solid #0e7490; background: #f0fdfa; }
+      .notice.error { border-color: #fecdca; border-left: 5px solid #dc2626; background: #fef3f2; color: #b42318; }
+      .card { padding: 22px; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+      .card:hover { transform: translateY(-3px); border-color: #b8c9e6; box-shadow: 0 14px 30px rgba(23, 37, 84, .11); }
       .notice p { margin: 0; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-      .amounts { font-size: 25px; font-weight: bold; overflow-wrap: anywhere; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; }
+      .balance-grid { margin-top: 24px; }
+      .balance-card { position: relative; overflow: hidden; border-top: 4px solid var(--accent); background: linear-gradient(155deg, #fff 62%, var(--tint)); }
+      .balance-card::after { position: absolute; right: -24px; bottom: -48px; width: 125px; height: 125px; border-radius: 50%; background: var(--tint); content: ""; pointer-events: none; }
+      .balance-heading { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+      .balance-heading h2 { margin: 0; }
+      .balance-icon { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; background: var(--tint); color: var(--accent); font-size: 21px; font-weight: 800; }
+      .balance-card.available { --accent: #0e7490; --tint: #cffafe; }
+      .balance-card.pending { --accent: #7c3aed; --tint: #ede9fe; }
+      .balance-card.total { --accent: #2563eb; --tint: #dbeafe; }
+      .amounts { position: relative; z-index: 1; color: var(--ink); font-size: clamp(23px, 3vw, 29px); font-weight: 800; overflow-wrap: anywhere; }
       .amounts p { margin: 6px 0; }
       .small { font-size: 14px; }
-      .transactions { margin-top: 20px; }
+      .transactions { margin-top: 24px; padding: 24px; }
+      .dashboard-nav {
+        position: sticky;
+        top: 10px;
+        z-index: 4;
+        display: flex;
+        gap: 8px;
+        margin: 18px 0 24px;
+        padding: 10px;
+        overflow-x: auto;
+        border: 1px solid rgba(203, 213, 225, .8);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, .88);
+        box-shadow: 0 8px 24px rgba(23, 37, 84, .08);
+        backdrop-filter: blur(12px);
+      }
+      .dashboard-nav a { flex: 0 0 auto; padding: 9px 13px; border-radius: 10px; color: #334155; font-size: 14px; font-weight: 700; text-decoration: none; transition: background .18s ease, color .18s ease; }
+      .dashboard-nav a:hover, .dashboard-nav a:focus-visible { background: #e0f2fe; color: #075985; }
+      section[id] { scroll-margin-top: 92px; }
       .comparison-metric-card { display: grid; gap: 14px; }
       .comparison-chart-group { display: grid; gap: 10px; }
       .comparison-chart-row { margin: 0; }
@@ -37,6 +143,11 @@
       .comparison-bar-track { height: 10px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: #e9edf4; }
       .comparison-bar-fill { height: 100%; border-radius: inherit; background: #2563eb; }
       .comparison-bar-fill.previous { background: #94a3b8; }
+      .comparison-details { margin-top: 24px; border: 1px solid var(--border); border-radius: 14px; background: #f8fbff; }
+      .comparison-details summary { padding: 15px 18px; color: #1d4ed8; font-weight: 700; cursor: pointer; }
+      .comparison-details[open] summary { border-bottom: 1px solid var(--border); }
+      .comparison-details-content { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; padding: 16px; }
+      .comparison-details-content .card { box-shadow: none; }
       .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
       .filters label { display: grid; gap: 6px; font-size: 14px; }
       .filters input { padding: 10px; border: 1px solid #d7deea; border-radius: 8px; font: inherit; }
@@ -46,14 +157,31 @@
       th, td { padding: 10px 12px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
       th { font-size: 13px; color: #667085; }
       [hidden] { display: none !important; }
+      @media (max-width: 640px) {
+        main { padding: 16px 14px 40px; }
+        header.finance-hero { padding: 22px 18px; }
+        .hero-icon { flex-basis: 44px; width: 44px; height: 44px; }
+        .actions { width: 100%; }
+        .actions .button { flex: 1 1 auto; text-align: center; }
+        .transactions { padding: 18px; }
+        .dashboard-nav { top: 6px; margin: 14px 0 20px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        *, *::before, *::after { transition-duration: .01ms !important; }
+      }
     </style>
   </head>
   <body>
     <main>
-      <header>
-        <div>
-          <h1>Financeiro</h1>
-          <p class="muted">Consulta do saldo da conta principal Stripe.</p>
+      <header class="finance-hero">
+        <div class="hero-copy">
+          <span class="hero-icon" aria-hidden="true">€</span>
+          <div>
+            <span class="hero-tag">VoucherHub · consulta financeira</span>
+            <h1>Financeiro</h1>
+            <p class="muted">Uma visão clara dos saldos e movimentos da conta principal Stripe.</p>
+          </div>
         </div>
         <nav class="actions" aria-label="Navegação administrativa">
           <a class="button secondary" href="admin-painel.html">Painel admin</a>
@@ -68,26 +196,34 @@
       </div>
 
       <section id="balance" hidden aria-label="Saldo Stripe">
-        <div class="grid">
-          <article class="card">
-            <h2>Saldo disponível</h2>
+        <nav class="dashboard-nav" aria-label="Navegação do painel financeiro">
+          <a href="#balance-cards">Resumo</a>
+          <a href="#comparison">Comparação</a>
+          <a href="#charges">Pagamentos</a>
+          <a href="#refunds">Reembolsos</a>
+          <a href="#disputes">Disputas</a>
+          <a href="#transactions">Movimentos</a>
+        </nav>
+        <div class="grid balance-grid" id="balance-cards">
+          <article class="card balance-card available">
+            <div class="balance-heading"><span class="balance-icon" aria-hidden="true">€</span><h2>Saldo disponível</h2></div>
             <div class="amounts" id="available"></div>
             <p class="muted small">Fundos disponíveis na conta Stripe.</p>
           </article>
-          <article class="card">
-            <h2>Saldo pendente</h2>
+          <article class="card balance-card pending">
+            <div class="balance-heading"><span class="balance-icon" aria-hidden="true">◷</span><h2>Saldo pendente</h2></div>
             <div class="amounts" id="pending"></div>
             <p class="muted small">Fundos ainda não disponíveis.</p>
           </article>
-          <article class="card">
-            <h2>Saldo total na Stripe</h2>
+          <article class="card balance-card total">
+            <div class="balance-heading"><span class="balance-icon" aria-hidden="true">Σ</span><h2>Saldo total na Stripe</h2></div>
             <div class="amounts" id="total-balance"></div>
             <p class="muted small">Disponível + pendente, por moeda, apenas na conta principal Stripe. Não é lucro nem patrimônio líquido da empresa.</p>
           </article>
         </div>
         <p class="muted small" id="updated"></p>
         <p class="muted small">O saldo não é lucro nem dinheiro necessariamente livre: pode incluir obrigações perante parceiros e outras responsabilidades. Valores de contas conectadas não estão incluídos.</p>
-        <section class="card transactions" aria-labelledby="comparison-title">
+        <section class="card transactions" id="comparison" aria-labelledby="comparison-title">
           <h2 id="comparison-title">Comparação dos últimos 60 dias</h2>
           <p class="muted small">Compara os últimos 30 períodos de 24 horas com os 30 anteriores. Considera pagamentos, reembolsos e disputas pelo estado atual dos objetos e pela data de criação, não pela data de captura ou conclusão. Não é lucro nem representa todas as despesas e obrigações.</p>
           <p id="comparison-status" class="muted small" role="status" aria-live="polite">Carregue a comparação para consultar os indicadores.</p>
@@ -95,15 +231,17 @@
             <h3>Resumo dos indicadores (sem classificação)</h3>
             <p class="muted small">Os valores são apresentados sem cores de risco ou nota geral. Azul identifica os últimos 30 dias e cinza os 30 anteriores; cada indicador tem escala própria e os valores não são convertidos entre moedas. Uma variação, por si só, não indica melhora ou piora da saúde financeira.</p>
             <div class="grid" id="comparison-metrics"></div>
-            <h3>Detalhe por período</h3>
-            <div class="grid">
-              <article class="card"><h4>Últimos 30 dias</h4><div id="comparison-current"></div></article>
-              <article class="card"><h4>30 dias anteriores</h4><div id="comparison-previous"></div></article>
-            </div>
+            <details class="comparison-details">
+              <summary>Ver detalhe completo por período</summary>
+              <div class="comparison-details-content">
+                <article class="card"><h4>Últimos 30 dias</h4><div id="comparison-current"></div></article>
+                <article class="card"><h4>30 dias anteriores</h4><div id="comparison-previous"></div></article>
+              </div>
+            </details>
           </div>
           <button class="button secondary" type="button" id="load-comparison">Carregar comparação</button>
         </section>
-        <section class="card transactions" aria-labelledby="period-title">
+        <section class="card transactions" id="period-filter" aria-labelledby="period-title">
           <h2 id="period-title">Período das listas</h2>
           <p class="muted small">Filtra a data de criação de cada pagamento, reembolso, disputa ou movimento, no fuso horário deste dispositivo. O último dia é incluído. O saldo atual não é filtrado.</p>
           <form id="period-form" class="filters">
@@ -115,7 +253,7 @@
           <p id="period-active" class="muted small" aria-live="polite">Período aplicado: todas as datas.</p>
           <p id="period-error" class="small filter-error" role="alert"></p>
         </section>
-        <section class="card transactions" aria-labelledby="charges-title">
+        <section class="card transactions" id="charges" aria-labelledby="charges-title">
           <h2 id="charges-title">Pagamentos Stripe</h2>
           <p class="muted small">Cobranças da conta principal, incluindo pagamentos pendentes ou falhados. O valor solicitado pode ser diferente do valor capturado. O reembolsado é o total associado a cada pagamento.</p>
           <p id="charges-status" class="muted small" role="status" aria-live="polite">Carregue os pagamentos para consultar as cobranças.</p>
@@ -127,7 +265,7 @@
           </div>
           <button class="button secondary" type="button" id="load-charges">Carregar pagamentos</button>
         </section>
-        <section class="card transactions" aria-labelledby="refunds-title">
+        <section class="card transactions" id="refunds" aria-labelledby="refunds-title">
           <h2 id="refunds-title">Reembolsos individuais</h2>
           <p class="muted small">Reembolsos da conta principal Stripe, incluindo pendentes e falhados. Podem também aparecer nos pagamentos e movimentos; não some estas listas sem reconciliação.</p>
           <p id="refunds-status" class="muted small" role="status" aria-live="polite">Carregue os reembolsos para consultar os detalhes.</p>
@@ -139,7 +277,7 @@
           </div>
           <button class="button secondary" type="button" id="load-refunds">Carregar reembolsos</button>
         </section>
-        <section class="card transactions" aria-labelledby="disputes-title">
+        <section class="card transactions" id="disputes" aria-labelledby="disputes-title">
           <h2 id="disputes-title">Disputas de pagamentos</h2>
           <p class="muted small">Disputas e avisos da conta principal Stripe, com o estado e prazo indicado pela Stripe. Esta área é apenas de consulta; nem todos os avisos se tornam disputas formais.</p>
           <p id="disputes-status" class="muted small" role="status" aria-live="polite">Carregue as disputas para consultar os detalhes.</p>
@@ -151,7 +289,7 @@
           </div>
           <button class="button secondary" type="button" id="load-disputes">Carregar disputas</button>
         </section>
-        <section class="card transactions" aria-labelledby="transactions-title">
+        <section class="card transactions" id="transactions" aria-labelledby="transactions-title">
           <h2 id="transactions-title">Movimentos do saldo Stripe</h2>
           <p class="muted small">Inclui movimentos como pagamentos, reembolsos, transferências e depósitos da conta principal. Não inclui pagamentos sem movimento de saldo nem movimentos internos das contas de parceiros.</p>
           <p id="transactions-status" class="muted small" role="status" aria-live="polite">Carregue os movimentos para consultar o extrato.</p>
