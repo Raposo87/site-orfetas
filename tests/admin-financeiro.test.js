@@ -17,7 +17,10 @@ function setup(token, response) {
         value: "",
         textContent: "",
         children: [],
+        style: {},
         addEventListener() {},
+        setAttribute() {},
+        append(...children) { this.children.push(...children); },
         replaceChildren() { this.children = []; },
         appendChild(child) { this.children.push(child); },
       });
@@ -30,6 +33,9 @@ function setup(token, response) {
       createElement: () => ({
         textContent: "",
         children: [],
+        style: {},
+        setAttribute() {},
+        append(...children) { this.children.push(...children); },
         appendChild(child) { this.children.push(child); },
       }),
     },
