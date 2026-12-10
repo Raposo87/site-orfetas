@@ -210,6 +210,13 @@
           <a href="#refunds">Reembolsos</a>
           <a href="#disputes">Disputas</a>
           <a href="#transactions">Movimentos</a>
+          <a href="#payouts">Pagamentos bancários</a>
+          <a href="#customers">Clientes</a>
+          <a href="#checkout-sessions">Checkouts</a>
+          <a href="#invoices">Faturas</a>
+          <a href="#subscriptions">Assinaturas</a>
+          <a href="#accounts">Contas conectadas</a>
+          <a href="#events">Eventos Stripe</a>
         </nav>
         <div class="grid balance-grid" id="balance-cards">
           <article class="card balance-card available">
@@ -333,6 +340,55 @@
           </div>
           <button class="button secondary" type="button" id="load-transactions">Carregar movimentos</button>
         </section>
+        <section class="card transactions" id="payouts" aria-labelledby="payouts-title">
+          <h2 id="payouts-title">Pagamentos bancários (payouts)</h2>
+          <p class="muted small">Transferências da conta Stripe para o destino bancário configurado.</p>
+          <p id="payouts-status" class="muted small" role="status" aria-live="polite">Carregue os payouts para consultar as transferências.</p>
+          <div class="table-wrap"><table id="payouts-table" hidden><thead><tr><th>Data</th><th>Estado</th><th>Valor</th><th>Moeda</th><th>Chegada</th><th>Destino</th><th>Payout</th></tr></thead><tbody id="payouts-body"></tbody></table></div>
+          <button class="button secondary" type="button" id="load-payouts">Carregar pagamentos bancários</button>
+        </section>
+        <section class="card transactions" id="customers" aria-labelledby="customers-title">
+          <h2 id="customers-title">Clientes Stripe</h2>
+          <p class="muted small">Identificação e estado básico dos clientes associados à conta.</p>
+          <p id="customers-status" class="muted small" role="status" aria-live="polite">Carregue os clientes para consultar os dados.</p>
+          <div class="table-wrap"><table id="customers-table" hidden><thead><tr><th>Data</th><th>Nome</th><th>Email</th><th>Telefone</th><th>Estado</th><th>Saldo</th><th>Cliente</th></tr></thead><tbody id="customers-body"></tbody></table></div>
+          <button class="button secondary" type="button" id="load-customers">Carregar clientes</button>
+        </section>
+        <section class="card transactions" id="checkout-sessions" aria-labelledby="sessions-title">
+          <h2 id="sessions-title">Sessões de checkout</h2>
+          <p class="muted small">Sessões criadas no Stripe Checkout e os respetivos estados de pagamento.</p>
+          <p id="checkout-sessions-status" class="muted small" role="status" aria-live="polite">Carregue as sessões para consultar os checkouts.</p>
+          <div class="table-wrap"><table id="checkout-sessions-table" hidden><thead><tr><th>Data</th><th>Estado</th><th>Pagamento</th><th>Modo</th><th>Total</th><th>Recebido</th><th>Email</th><th>Cliente</th><th>Sessão</th></tr></thead><tbody id="checkout-sessions-body"></tbody></table></div>
+          <button class="button secondary" type="button" id="load-checkout-sessions">Carregar checkouts</button>
+        </section>
+        <section class="card transactions" id="invoices" aria-labelledby="invoices-title">
+          <h2 id="invoices-title">Faturas</h2>
+          <p class="muted small">Faturas da conta Stripe, incluindo valores pagos, pendentes e vencimentos.</p>
+          <p id="invoices-status" class="muted small" role="status" aria-live="polite">Carregue as faturas para consultar os documentos.</p>
+          <div class="table-wrap"><table id="invoices-table" hidden><thead><tr><th>Data</th><th>Estado</th><th>Vencimento</th><th>Devido</th><th>Pago</th><th>Em falta</th><th>Cliente</th><th>Assinatura</th><th>Fatura</th></tr></thead><tbody id="invoices-body"></tbody></table></div>
+          <button class="button secondary" type="button" id="load-invoices">Carregar faturas</button>
+        </section>
+        <section class="card transactions" id="subscriptions" aria-labelledby="subscriptions-title">
+          <h2 id="subscriptions-title">Assinaturas</h2>
+          <p class="muted small">Assinaturas, período atual e estado de cancelamento.</p>
+          <p id="subscriptions-status" class="muted small" role="status" aria-live="polite">Carregue as assinaturas para consultar o estado recorrente.</p>
+          <div class="table-wrap"><table id="subscriptions-table" hidden><thead><tr><th>Criação</th><th>Estado</th><th>Cliente</th><th>Período atual</th><th>Fim atual</th><th>Cancelada em</th><th>Última fatura</th><th>Assinatura</th></tr></thead><tbody id="subscriptions-body"></tbody></table></div>
+          <button class="button secondary" type="button" id="load-subscriptions">Carregar assinaturas</button>
+        </section>
+        <section class="card transactions" id="accounts" aria-labelledby="accounts-title">
+          <h2 id="accounts-title">Contas Stripe conectadas</h2>
+          <p class="muted small">Contas Express ou Standard ligadas à plataforma, sem dados bancários sensíveis.</p>
+          <p id="accounts-status" class="muted small" role="status" aria-live="polite">Carregue as contas para consultar o estado das integrações.</p>
+          <div class="table-wrap"><table id="accounts-table" hidden><thead><tr><th>Criação</th><th>Estado</th><th>País</th><th>Email</th><th>Tipo</th><th>Pagamentos</th><th>Payouts</th><th>Conta</th></tr></thead><tbody id="accounts-body"></tbody></table></div>
+          <button class="button secondary" type="button" id="load-accounts">Carregar contas conectadas</button>
+        </section>
+        <section class="card transactions" id="events" aria-labelledby="events-title">
+          <h2 id="events-title">Eventos Stripe</h2>
+          <p class="muted small">Últimos eventos da conta, útil para confirmar webhooks e alterações recentes.</p>
+          <p id="events-status" class="muted small" role="status" aria-live="polite">Carregue os eventos para consultar a atividade.</p>
+          <div class="table-wrap"><table id="events-table" hidden><thead><tr><th>Data</th><th>Tipo</th><th>Ambiente</th><th>Webhooks pendentes</th><th>Objeto</th><th>Evento</th></tr></thead><tbody id="events-body"></tbody></table></div>
+          <button class="button secondary" type="button" id="load-events">Carregar eventos Stripe</button>
+        </section>
       </section>
     </main>
     <script>
@@ -397,6 +453,34 @@
           idPattern: /^[a-zA-Z0-9_]{1,128}$/,
           label: "disputas",
           cursor: null,
+        },
+        payouts: {
+          button: document.getElementById("load-payouts"), body: document.getElementById("payouts-body"), table: document.getElementById("payouts-table"), status: document.getElementById("payouts-status"),
+          initial: "Carregue os payouts para consultar as transferências.", buttonText: "Carregar pagamentos bancários", idPattern: /^po_[a-zA-Z0-9_]{1,120}$/, label: "pagamentos bancários", cursor: null,
+        },
+        "checkout-sessions": {
+          button: document.getElementById("load-checkout-sessions"), body: document.getElementById("checkout-sessions-body"), table: document.getElementById("checkout-sessions-table"), status: document.getElementById("checkout-sessions-status"),
+          initial: "Carregue as sessões para consultar os checkouts.", buttonText: "Carregar checkouts", idPattern: /^cs_[a-zA-Z0-9_]{1,120}$/, label: "sessões de checkout", cursor: null,
+        },
+        customers: {
+          button: document.getElementById("load-customers"), body: document.getElementById("customers-body"), table: document.getElementById("customers-table"), status: document.getElementById("customers-status"),
+          initial: "Carregue os clientes para consultar os dados.", buttonText: "Carregar clientes", idPattern: /^cus_[a-zA-Z0-9_]{1,120}$/, label: "clientes", cursor: null,
+        },
+        invoices: {
+          button: document.getElementById("load-invoices"), body: document.getElementById("invoices-body"), table: document.getElementById("invoices-table"), status: document.getElementById("invoices-status"),
+          initial: "Carregue as faturas para consultar os documentos.", buttonText: "Carregar faturas", idPattern: /^[a-zA-Z0-9_]{1,128}$/, label: "faturas", cursor: null,
+        },
+        subscriptions: {
+          button: document.getElementById("load-subscriptions"), body: document.getElementById("subscriptions-body"), table: document.getElementById("subscriptions-table"), status: document.getElementById("subscriptions-status"),
+          initial: "Carregue as assinaturas para consultar o estado recorrente.", buttonText: "Carregar assinaturas", idPattern: /^sub_[a-zA-Z0-9_]{1,120}$/, label: "assinaturas", cursor: null,
+        },
+        accounts: {
+          button: document.getElementById("load-accounts"), body: document.getElementById("accounts-body"), table: document.getElementById("accounts-table"), status: document.getElementById("accounts-status"),
+          initial: "Carregue as contas para consultar o estado das integrações.", buttonText: "Carregar contas conectadas", idPattern: /^acct_[a-zA-Z0-9_]{1,120}$/, label: "contas conectadas", cursor: null,
+        },
+        events: {
+          button: document.getElementById("load-events"), body: document.getElementById("events-body"), table: document.getElementById("events-table"), status: document.getElementById("events-status"),
+          initial: "Carregue os eventos para consultar a atividade.", buttonText: "Carregar eventos Stripe", idPattern: /^evt_[a-zA-Z0-9_]{1,120}$/, label: "eventos Stripe", cursor: null,
         },
       };
 
@@ -713,8 +797,7 @@
         const list = lists[name];
         if (typeof item.id !== "string" || !list.idPattern.test(item.id) ||
             !Number.isSafeInteger(item.created) || item.created < 0 ||
-            !Number.isFinite(new Date(item.created * 1000).getTime()) ||
-            (typeof item.status !== "string" && !(name === "refunds" && item.status === null))) {
+            !Number.isFinite(new Date(item.created * 1000).getTime())) {
           throw new Error("Resposta inválida.");
         }
         const date = new Date(item.created * 1000).toLocaleString("pt-PT");
@@ -740,6 +823,55 @@
           const due = item.due_by === null ? "Não informado" : item.due_by === 0
             ? "Resposta não permitida" : new Date(item.due_by * 1000).toLocaleString("pt-PT");
           return [date, states.get(item.status) || item.status, amount, item.reason, due, item.charge, item.id];
+        }
+        if (name === "payouts") {
+          if (typeof item.status !== "string" || !/^[a-z]{3}$/.test(item.currency)) throw new Error("Resposta inválida.");
+          const states = new Map([["paid", "Pago"], ["pending", "Pendente"], ["in_transit", "Em trânsito"], ["canceled", "Cancelado"], ["failed", "Falhou"]]);
+          return [date, states.get(item.status) || item.status, formatAmounts([{ amount: item.amount, currency: item.currency }])[0],
+            item.currency.toUpperCase(), item.arrival_date ? new Date(item.arrival_date * 1000).toLocaleDateString("pt-PT") : "Não informado",
+            item.destination || "Não informado", item.id];
+        }
+        if (name === "customers") {
+          const balance = item.balance === null || item.balance === undefined
+            ? "Não informado"
+            : formatAmounts([{ amount: item.balance, currency: item.currency || "eur" }])[0];
+          return [date, item.name || "Não informado", item.email || "Não informado", item.phone || "Não informado",
+            item.delinquent ? "Com atraso" : "Regular", balance, item.id];
+        }
+        if (name === "checkout-sessions") {
+          const currency = item.currency || "eur";
+          const amount = (value) => value === null ? "Não informado" : formatAmounts([{ amount: value, currency }])[0];
+          return [date, item.status || "Não informado", item.payment_status || "Não informado", item.mode || "Não informado",
+            amount(item.amount_total), amount(item.amount_received), item.customer_email || "Não informado",
+            item.customer || "Não informado", item.id];
+        }
+        if (name === "invoices") {
+          const currency = item.currency || "eur";
+          const amount = (value) => value === null ? "Não informado" : formatAmounts([{ amount: value, currency }])[0];
+          return [date, item.status || "Não informado",
+            item.due_date ? new Date(item.due_date * 1000).toLocaleDateString("pt-PT") : "Não informado",
+            amount(item.amount_due), amount(item.amount_paid), amount(item.amount_remaining),
+            item.customer || "Não informado", item.subscription || "Não informado", item.id];
+        }
+        if (name === "subscriptions") {
+          const range = (start, end) => start && end
+            ? `${new Date(start * 1000).toLocaleDateString("pt-PT")} — ${new Date(end * 1000).toLocaleDateString("pt-PT")}`
+            : "Não informado";
+          return [date, item.status || "Não informado", item.customer || "Não informado",
+            range(item.current_period_start, item.current_period_end),
+            item.current_period_end ? new Date(item.current_period_end * 1000).toLocaleDateString("pt-PT") : "Não informado",
+            item.canceled_at ? new Date(item.canceled_at * 1000).toLocaleString("pt-PT") : "Não informado",
+            item.latest_invoice || "Não informado", item.id];
+        }
+        if (name === "accounts") {
+          const state = item.charges_enabled && item.payouts_enabled ? "Ativa" : item.details_submitted ? "Em configuração" : "Pendente";
+          return [date, state, item.country || "Não informado", item.email || "Não informado",
+            item.business_type || item.type || "Não informado", item.charges_enabled ? "Sim" : "Não",
+            item.payouts_enabled ? "Sim" : "Não", item.id];
+        }
+        if (name === "events") {
+          return [date, item.type || "Não informado", item.livemode === null ? "Não informado" : (item.livemode ? "Produção" : "Teste"),
+            String(item.pending_webhooks ?? 0), item.object_id || "Não informado", item.id];
         }
         if (name === "refunds") {
           if ((item.charge !== null && typeof item.charge !== "string") ||
@@ -856,6 +988,13 @@
       lists.charges.button.addEventListener("click", () => loadList("charges"));
       lists.refunds.button.addEventListener("click", () => loadList("refunds"));
       lists.disputes.button.addEventListener("click", () => loadList("disputes"));
+      lists.payouts.button.addEventListener("click", () => loadList("payouts"));
+      lists.customers.button.addEventListener("click", () => loadList("customers"));
+      lists["checkout-sessions"].button.addEventListener("click", () => loadList("checkout-sessions"));
+      lists.invoices.button.addEventListener("click", () => loadList("invoices"));
+      lists.subscriptions.button.addEventListener("click", () => loadList("subscriptions"));
+      lists.accounts.button.addEventListener("click", () => loadList("accounts"));
+      lists.events.button.addEventListener("click", () => loadList("events"));
       loadBalance();
     </script>
   </body>
